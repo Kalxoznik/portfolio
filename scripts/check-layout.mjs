@@ -1294,11 +1294,11 @@ try {
       flag(`compare lightbox ${tag}: the slider, at the slide's 90%`, "slider 90", `${big.role} ${big.value}`, big.role === "slider" && big.value === 90);
       flag(`compare lightbox ${tag}: both screens at full size`, "03-dark@full, 03-light@full", big.images.map((src) => src.split("/").pop()).join(", "), /03-dark@full\.webp$/.test(big.images[0]) && /03-light@full\.webp$/.test(big.images[1]));
       flag(`compare lightbox ${tag}: larger than the slide`, `> ${fmt(s.box.width)}`, fmt(big.box.width), big.box.width > s.box.width);
-      // The picture is as large as the window allows at 16:9 (POR-56), and the browser stays out of full screen.
+      // The picture is as large as the window allows at 16:9 (POR-56), up to its own 1920 (POR-58), and the browser stays out of full screen.
       const full = () => p.evaluate(() => document.fullscreenElement?.className ?? "none");
       flag(`lightbox fill ${tag}: no browser full screen`, "none", await full(), (await full()) === "none");
       big = await compareState(p, 0, true);
-      const fitW = Math.min(width, (height * 16) / 9);
+      const fitW = Math.min(width, (height * 16) / 9, 1920);
       flag(`lightbox fill ${tag}: picture fills the window at 16:9`, `${fmt(fitW)}×${fmt((fitW * 9) / 16)}`, `${fmt(big.box.width)}×${fmt(big.box.height)}`, Math.abs(big.box.width - fitW) <= 1 && Math.abs(big.box.height - (fitW * 9) / 16) <= 1);
       const centred = [big.box.left + big.box.width / 2, big.box.top + big.box.height / 2];
       flag(`lightbox fill ${tag}: picture centred`, `${width / 2}, ${height / 2}`, centred.map(fmt).join(", "), Math.abs(centred[0] - width / 2) <= 1 && Math.abs(centred[1] - height / 2) <= 1);
@@ -1735,8 +1735,8 @@ try {
     flag(`lightbox ${tag}: ← skips the demo slide`, "Screen 02", lb.eyebrow, lb.eyebrow === "Screen 02");
 
     // data-full (POR-47): the big file, preloaded from the slide before, never
-    // shown wider than it is (apple-touch-icon.png is 180 wide). A video plays
-    // muted on a loop.
+    // shown wider than it is (POR-58; apple-touch-icon.png is 180 wide). A video
+    // plays muted on a loop.
     const preloaded = await p.evaluate(() => performance.getEntriesByType("resource").some((e) => e.name.endsWith("/apple-touch-icon.png")));
     flag(`lightbox ${tag}: next slide's data-full preloaded`, "yes", preloaded ? "yes" : "no", preloaded);
     await p.keyboard.press("ArrowRight");
@@ -1747,7 +1747,7 @@ try {
       return { src: img?.getAttribute("src"), width: document.querySelector(".lightbox-media").getBoundingClientRect().width };
     });
     flag(`lightbox ${tag}: data-full is the file shown`, "apple-touch-icon.png", full.src, full.src === "apple-touch-icon.png");
-    flag(`lightbox ${tag}: a small file is scaled up too`, "> 180", fmt(full.width), full.width > 180.5);
+    flag(`lightbox ${tag}: a small file is not scaled up`, "180", fmt(full.width), Math.abs(full.width - 180) <= 1);
     await p.evaluate(() => {
       const box = document.querySelectorAll(".carousel")[1].querySelectorAll(".placeholder")[1];
       const video = document.createElement("video");
@@ -1901,6 +1901,43 @@ try {
     flag(`mid-step ${tag}: carousel ends on that slide`, 1, await activeDot(p), (await activeDot(p)) === 1);
     num(`mid-step ${tag}: at rest on it`, at.rest, await p.evaluate(() => document.querySelector(".carousel").scrollLeft), 1);
     flag(`mid-step ${tag}: nothing opened on arrival`, "closed", (await lightboxState(p)).open ? "open" : "closed", !(await lightboxState(p)).open);
+    await p.context().close();
+  }
+
+  // Every slide fits the window, up to its file's own size (POR-58): the video,
+  // the compare slide and the plain ones, and again after the window is resized.
+  {
+    const p = await openCarouselPage({ viewport: { width: 2560, height: 1440 }, reducedMotion: "reduce" });
+    await p.evaluate(() => document.querySelector(".carousel .slide").focus({ preventScroll: true }));
+    await p.keyboard.press("Enter");
+    for (let i = 0; i < 6; i += 1) {
+      if (i) {
+        // On the compare slide the keys belong to the handle while it has the focus.
+        await p.evaluate(() => document.activeElement?.blur());
+        await p.keyboard.press("ArrowRight");
+      }
+      await p.waitForFunction(() => [...document.querySelectorAll(".lightbox-media img, .lightbox-media video")].every((m) => m.naturalWidth || m.videoWidth), null, { timeout: 5000 }).catch(() => {});
+      for (const [width, height] of [[2560, 1440], [1440, 900], [375, 812]]) {
+        await p.setViewportSize({ width, height });
+        await settle(p);
+        const got = await p.evaluate(() => {
+          const media = [...document.querySelectorAll(".lightbox-media img, .lightbox-media video")];
+          return {
+            counter: document.querySelector(".lightbox-counter").textContent,
+            natural: media.map((m) => [m.naturalWidth || m.videoWidth, m.naturalHeight || m.videoHeight]),
+            rects: [document.querySelector(".lightbox-media"), ...media].map((el) => {
+              const r = el.getBoundingClientRect();
+              return [r.width, r.height, r.left + r.width / 2, r.top + r.height / 2];
+            }),
+          };
+        });
+        const w = Math.min(width, (height * 16) / 9, got.natural[0][0]);
+        const want = [w, (w * 9) / 16, width / 2, height / 2];
+        const ok = got.counter === `${i + 1} / 6` && got.rects.every((r) => r.every((n, k) => Math.abs(n - want[k]) <= 1));
+        flag(`lightbox cap ${width}x${height}: slide ${i + 1}, at most 100%, centred`, `${fmt(want[0])}x${fmt(want[1])} at ${fmt(want[2])}, ${fmt(want[3])}`, `${got.rects.map((r) => r.map(fmt).join(" ")).join(" | ")}, file ${got.natural.join(" | ")}, ${got.counter}`, ok);
+      }
+      await p.setViewportSize({ width: 2560, height: 1440 });
+    }
     await p.context().close();
   }
 

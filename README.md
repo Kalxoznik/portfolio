@@ -47,7 +47,7 @@ Plain HTML, CSS and JavaScript: open `index.html` straight from disk.
    ```
 
    It loads only in the lightbox (and when a neighbouring slide is open there).
-   The lightbox shows it as large as the window allows, scaled up if need be. A
+   The lightbox shows it as large as the window allows, never above its own 100%. A
    `<video>` in the box works the same way and plays there muted, on a loop.
 
 5. **Video slide.** Put a `<video>` in the box instead of the image and mark the

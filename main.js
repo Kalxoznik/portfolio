@@ -829,7 +829,7 @@ document.querySelectorAll(".slide[data-compare] .placeholder").forEach(initCompa
 // video plays muted on a loop. Browsing it (POR-47): the arrow buttons, ← / →,
 // a swipe, or a click on either half of the image; each step moves the
 // carousel underneath along and crossfades the image. The image is as
-// large as the window allows (POR-56).
+// large as the window allows (POR-56), up to its own 100% (POR-58).
 const lightbox = document.querySelector(".lightbox");
 const lightboxClose = lightbox?.querySelector(".lightbox-close");
 const lightboxPrev = lightbox?.querySelector(".lightbox-prev");
@@ -856,6 +856,16 @@ function preloadLightbox(index) {
   lightboxSlides[index]?.querySelectorAll(".placeholder img").forEach((image) => {
     new Image().src = lightboxSource(image);
   });
+}
+
+// Caps the 16:9 box at the file's own width, its 100%. The size may
+// come in late, when another slide is already up; until then the clone still
+// has the carousel's smaller file, whose size does not count.
+function capLightbox(box, media) {
+  if (lightboxMedia.firstElementChild !== box) return;
+  const width = media?.naturalWidth || media?.videoWidth;
+  if (width && media.currentSrc === media.src)lightboxMedia.style.setProperty("--full-width", `${width}px`);
+  else lightboxMedia.style.removeProperty("--full-width");
 }
 
 // direction is the step that led here: the old image fades out that way while
@@ -887,6 +897,8 @@ function showLightboxSlide(index, direction = 0) {
   lightboxMedia.querySelectorAll(".is-leaving").forEach((el) => el.remove());
   const old = lightboxMedia.firstElementChild;
   lightboxMedia.prepend(box);
+  capLightbox(box, media);
+  media?.addEventListener(media.tagName === "VIDEO" ? "loadedmetadata" : "load", () => capLightbox(box, media));
   if (old && direction && !motionMedia.matches) {
     const options = { duration: LIGHTBOX_MS, easing: "ease" };
     old.classList.add("is-leaving");
