@@ -244,9 +244,20 @@ try {
         const dd = rect(d.querySelector("dd"));
         return { dt, dd, box: rect(d), name: d.querySelector("dt").textContent };
       });
-      // Four paragraphs (POR-67): count their lines, not the gaps between them.
-      const textHeight = [...p.children].reduce((sum, el) => sum + rect(el).height, 0);
-      const lines = Math.round(textHeight / parseFloat(getComputedStyle(p).lineHeight));
+      // One paragraph (POR-68): its glyph tops, one per line, link included.
+      const tops = [];
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        for (const r of range.getClientRects()) {
+          if (!tops.some((t) => Math.abs(t - r.top) < 0.5)) tops.push(r.top);
+        }
+      }
+      tops.sort((a, b) => a - b);
+      const lines = tops.length;
+      const lineHeight = parseFloat(getComputedStyle(p).lineHeight);
+      const steps = tops.slice(1).map((t, i) => t - tops[i]);
       return {
         titleBottom: title.bottom,
         metaTop: meta.top,
@@ -254,6 +265,8 @@ try {
         textTop: text.top,
         pairs,
         lines,
+        lineHeight,
+        steps,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
@@ -268,8 +281,10 @@ try {
         num(`case meta: pair ${i}→${i + 1} gap`, 24, pairs[i].box.left - pairs[i - 1].box.right, 0.5);
       }
       num("case meta: ROLE dt→dd gap", 7, pairs[0].dd.left - pairs[0].dt.right, 0.5);
-      flag("case text: six lines (POR-67)", "6", c.lines, c.lines === 6);
+      flag("case text: at most four lines (POR-68)", "≤ 4", c.lines, c.lines >= 1 && c.lines <= 4);
     }
+    const even = c.steps.every((s) => Math.abs(s - c.lineHeight) <= 0.1);
+    flag(`case text: every line one line-height apart @${width}`, fmt(c.lineHeight), [...new Set(c.steps.map(fmt))].join(" / "), even);
     const sameLine = pairs.every((q) => Math.abs(q.dt.bottom - q.dd.bottom) <= 2 && q.dd.left >= q.dt.right && q.dt.height <= 17 && q.dd.height <= 18);
     flag(`case meta: each dt on one line with its dd @${width}`, "yes", sameLine ? "yes" : "no", sameLine);
     const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -306,8 +321,8 @@ try {
   // pairs, then the text. The carousel keeps its 24px under the text, so the
   // dots and case 2 moved down by the meta row.
   num("case 1 carousel top = summary bottom + 24", m.case1Summary ? m.case1Summary.top + m.case1Summary.height + 24 : null, v(m.case1Carousel, "top"));
-  num("case 1 dots top (POR-67)", 2244, v(m.case1Dots, "top"));
-  num("case 2 title top (text, POR-67)", 2418,v(m.case2Title, "textTop"));
+  num("case 1 dots top (POR-68)", 2142, v(m.case1Dots, "top"));
+  num("case 2 title top (text, POR-68)", 2316,v(m.case2Title, "textTop"));
   num("Experience H2 top = about + 118 (text)", plus(m.about, "top", 118), v(m.aboutTitle, "textTop"));
   num("first timeline date = H2 + 100 (text)", plus(m.aboutTitle, "textTop", 100), v(m.timelineDate, "textTop"));
   num("footer height", 1080, v(m.footer, "height"));

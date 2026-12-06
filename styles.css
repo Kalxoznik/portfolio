@@ -422,14 +422,6 @@ a {
   opacity: 0.85;
 }
 
-.case-summary p {
-  margin: 0;
-}
-
-.case-summary p + p {
-  margin-top: 10px;
-}
-
 .case-summary .text-link {
   color: var(--text-primary);
 }
