@@ -874,7 +874,7 @@ try {
     );
     const expectedW = Math.min(1200, width * 0.86);
     const expectedH = (expectedW * 9) / 16;
-    // Creative Space: the video and three dark/light compare slides, no demo slide; three in the other case.
+    // Creative Space: the video, a dark/light compare slide and two images, no demo slide; three in the other case.
     flag(`slides: ${sizes.length} found @${width}`, "7", sizes.length, sizes.length === 7);
     const allW = sizes.every(([w]) => Math.abs(w - expectedW) <= TOLERANCE);
     const allH = sizes.every(([, h]) => Math.abs(h - expectedH) <= TOLERANCE);
@@ -1153,7 +1153,7 @@ try {
       };
     });
 
-  // Dark / light compare slides (POR-54): slides 1–3 of Creative Space. The
+  // Dark / light compare slide (POR-54): slide 1 of Creative Space. The
   // divider starts at 50%; the handle drags by mouse and touch without moving
   // the carousel or opening anything, and takes ←/→ (5%), Home, End. A click
   // on the picture away from the handle opens the lightbox, with the slider in
@@ -1218,7 +1218,7 @@ try {
         placeholderBg: getComputedStyle(document.querySelector(".case:not(#creative-space) .placeholder")).backgroundColor,
       };
     });
-    flag(`compare ${tag}: video, then three compare slides`, "video,compare,compare,compare", shown.order, shown.order === "video,compare,compare,compare");
+    flag(`compare ${tag}: video, one compare slide, two images`, "video,compare,image,image", shown.order, shown.order === "video,compare,image,image");
     flag(`compare ${tag}: video fits whole on the box colour`, `contain ${shown.placeholderBg}`, `${shown.videoFit} ${shown.videoBg}`, shown.videoFit === "contain" && shown.videoBg === shown.placeholderBg);
 
     await showSlide(p, 1);
@@ -1232,7 +1232,7 @@ try {
     flag(`compare ${tag}: DARK left, LIGHT right, inside the box`, "Dark left, Light right", `${dark?.text} ${fmt(dark?.left - s.box.left)}, ${light?.text} ${fmt(s.box.left + s.box.width - light?.right)}`, labelsOk);
     flag(`compare ${tag}: dark and light 1x files`, "03-dark.webp, 03-light.webp", s.images.map((src) => src.split("/").pop()).join(", "), /03-dark\.webp$/.test(s.images[0]) && /03-light\.webp$/.test(s.images[1]));
     const tabs = await p.evaluate(() => [...document.querySelectorAll(".carousel")[0].querySelectorAll(".compare-handle")].map((h) => h.tabIndex).join(","));
-    flag(`compare ${tag}: only the slide in place has a handle tab stop`, "0,-1,-1", tabs, tabs === "0,-1,-1");
+    flag(`compare ${tag}: one handle, a tab stop with its slide in place`, "0", tabs, tabs === "0");
 
     // Mouse drag on the handle: the divider follows, the carousel stays.
     const dot = await activeDot(p);
@@ -1316,23 +1316,59 @@ try {
       await p.keyboard.press("Escape");
       await settle(p);
     }
+    // The two plain slides after it (POR-56): the dark screen alone, also large.
+    for (const [i, file, eyebrow] of [[2, "04-dark", "Agents"], [3, "05-dark", "New task"]]) {
+      await showSlide(p, i);
+      const plain = await p.evaluate((i) => {
+        const slide = document.querySelector(".carousel").querySelectorAll(".slide")[i];
+        const b = slide.querySelector(".placeholder").getBoundingClientRect();
+        return {
+          images: [...slide.querySelectorAll("img")].map((img) => img.getAttribute("src").split("/").pop()).join(", "),
+          parts: slide.querySelectorAll("[class*='compare-']").length,
+          handleTab: document.querySelector(".carousel .compare-handle").tabIndex,
+          box: { left: b.left, top: b.top, width: b.width, height: b.height },
+        };
+      }, i);
+      flag(`plain slide ${i + 1} ${tag}: the dark image, no slider`, `${file}.webp, 0 parts`, `${plain.images}, ${plain.parts} parts`, plain.images === `${file}.webp` && plain.parts === 0);
+      flag(`plain slide ${i + 1} ${tag}: the compare handle is no tab stop`, "-1", plain.handleTab, plain.handleTab === -1);
+      await p.mouse.click(plain.box.left + plain.box.width * 0.5, plain.box.top + plain.box.height * 0.5);
+      await settle(p);
+      lb = await lightboxState(p);
+      const large = await p.evaluate(async () => {
+        const media = document.querySelector(".lightbox-media");
+        const imgs = [...media.querySelectorAll("img")];
+        await Promise.all(imgs.map((img) => img.decode().catch(() => {})));
+        return { images: imgs.map((img) => img.getAttribute("src").split("/").pop()).join(", "), loaded: imgs.every((img) => img.naturalWidth > 0), parts: media.querySelectorAll("[class*='compare-']").length };
+      });
+      flag(`plain slide ${i + 1} ${tag}: opens large as one image`, `open ${eyebrow}, ${file}@full.webp, 0 parts`, `${lb.open ? "open" : "closed"} ${lb.eyebrow}, ${large.images}, ${large.parts} parts`, lb.open && lb.eyebrow === eyebrow && large.images === `${file}@full.webp` && large.loaded && large.parts === 0);
+      await p.keyboard.press("Escape");
+      await settle(p);
+    }
     const over = await p.evaluate(overflowX);
     flag(`compare ${tag}: no horizontal scroll`, "0", over, over <= 0);
     await p.context().close();
   }
 
   // At rest slides 2 and 3 are whole in the window at every desktop width,
-  // both labels with them.
+  // the compare slide's labels with them.
   for (const width of [1920, 1540, 1512, 1440, 1280, 1201, 1081]) {
     const p = await openCarouselPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     for (const i of [1, 2]) {
       await showSlide(p, i);
-      const { box, labels, scrollLeft } = await compareState(p, i);
+      const { box, labels, scrollLeft } = await p.evaluate((i) => {
+        const carousel = document.querySelector(".carousel");
+        const el = carousel.querySelectorAll(".slide")[i].querySelector(".placeholder");
+        const rect = (node) => {
+          const r = node.getBoundingClientRect();
+          return { text: node.textContent, left: r.left, right: r.right, width: r.width, height: r.height };
+        };
+        return { box: rect(el), labels: [...el.querySelectorAll(".compare-label")].map(rect), scrollLeft: carousel.scrollLeft };
+      }, i);
       const right = box.left + box.width;
       const tag = `slide ${i + 1} at rest @${width}`;
       flag(`${tag}: whole in the window`, `0 … ${width}`, `${fmt(box.left)} … ${fmt(right)}`, box.left >= 0 && right <= width);
       flag(`${tag}: 16:9`, fmt((box.width * 9) / 16), fmt(box.height), Math.abs((box.width * 9) / 16 - box.height) <= 1);
-      flag(`${tag}: both labels in the window`, `0 … ${width}`, labels.map((l) => `${l.text} ${fmt(l.left)}–${fmt(l.right)}`).join(", "), labels.length === 2 && labels.every((l) => l.left >= 0 && l.right <= width));
+      if (i === 1) flag(`${tag}: both labels in the window`, `0 … ${width}`, labels.map((l) => `${l.text} ${fmt(l.left)}–${fmt(l.right)}`).join(", "), labels.length === 2 && labels.every((l) => l.left >= 0 && l.right <= width));
       if (width === 1920 && i === 1) num(`${tag}: scroll position`, 977, scrollLeft, 1);
     }
     await p.context().close();
