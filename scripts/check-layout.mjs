@@ -2013,6 +2013,19 @@ try {
     await settle(p);
     const touched = { value: (await compareState(p, 0, true)).value, ...(await lightboxState(p)) };
     flag("lightbox fill touch @375: the divider drags, the slide stays", "80, 2 / 6", `${touched.value}, ${touched.counter}`, Math.abs(touched.value - 80) <= 1 && touched.counter === "2 / 6");
+    // At the picture's edges the arrow buttons leave the handle alone (POR-57).
+    let from = touched.value;
+    for (const to of [90, 10, 80]) {
+      const { y } = h;
+      const px = (value) => (375 * value) / 100;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: px(from), y }] });
+      for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: px(from + ((to - from) * i) / 6), y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await settle(p);
+      const edge = { value: (await compareState(p, 0, true)).value, ...(await lightboxState(p)) };
+      flag(`lightbox fill touch @375: the divider drags ${Math.round(from)} → ${to} clear of the arrows`, `${to}, 2 / 6`, `${edge.value}, ${edge.counter}`, Math.abs(edge.value - to) <= 1 && edge.counter === "2 / 6");
+      from = to;
+    }
     flag("touch @375: next button still there mid-way", "shown", swiped.next ? "shown" : "hidden", swiped.next);
     await swipe(80, 300);
     swiped = await lightboxState(p);

@@ -1014,6 +1014,12 @@ a {
   transform: translateY(-50%);
 }
 
+/* Below the compare handle's path, so they never cover it at the picture's
+   edges (POR-57). */
+.lightbox:has(.compare-handle) .lightbox-nav {
+  top: calc(50% + 60px);
+}
+
 .lightbox-nav[hidden] {
   display: none;
 }
