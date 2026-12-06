@@ -847,8 +847,8 @@ a {
   overflow: hidden;
 }
 
-/* Black in both themes, so it keeps the dark theme's colours in the light one.
-   The picture is 16:9, as large as the screen allows (POR-56); the caption and
+/* Dimmed in both themes, so it keeps the dark theme's colours in the light one.
+   The picture is 16:9, as large as the window allows (POR-56); the caption and
    the buttons lie over it. */
 .lightbox {
   --accent: #3b6ef5;
@@ -868,18 +868,11 @@ a {
   padding: 0;
   overflow: hidden;
   border: 0;
-  background: #000;
+  background: rgb(14 13 12 / 0.94);
   color: var(--text-primary);
   color-scheme: dark;
   /* A sideways swipe steps through the slides (main.js). */
   touch-action: pan-y pinch-zoom;
-}
-
-/* The part that goes full screen. */
-.lightbox-stage {
-  position: fixed;
-  inset: 0;
-  background: #000;
 }
 
 .lightbox-figure {
@@ -958,7 +951,7 @@ a {
   transform: translate(-50%, -50%);
 }
 
-/* Where the picture reaches the top of the screen, the × has that corner. */
+/* Where the picture reaches the top of the window, the × has that corner. */
 @media (min-aspect-ratio: 4 / 3) {
   .lightbox .compare-label-light,
   .lightbox .video-badge {
@@ -1056,7 +1049,7 @@ a {
 
 /* With a mouse the cursor already says and does it all (prev, next), so the
    arrows step aside (POR-53). They come back for the keyboard, and touch keeps
-   them. The × stays: on a 16:9 screen there is no outside to click (POR-56). */
+   them. The × stays: in a 16:9 window there is no outside to click (POR-56). */
 @media (hover: hover) and (pointer: fine) {
   .lightbox-nav {
     opacity: 0;

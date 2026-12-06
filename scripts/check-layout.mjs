@@ -1204,10 +1204,10 @@ try {
     const expected = disc ? "disc" : "no disc, ew-resize";
     flag(name, expected, text(now), text(now) === expected);
   };
-  for (const [theme, width, height] of [["dark", 1920, 1080], ["light", 1920, 1080], ["dark", 375, 812], ["light", 375, 812]]) {
+  for (const [theme, width, height] of [["dark", 1920, 1080], ["light", 1920, 1080], ["dark", 1440, 900], ["dark", 375, 812], ["light", 375, 812]]) {
     const tag = `${theme} @${width}`;
     const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
-    const shown =await p.evaluate(() => {
+    const shown = await p.evaluate(() => {
       const c = document.querySelector(".carousel");
       const video = c.querySelector(".slide[data-video] video");
       return {
@@ -1294,13 +1294,14 @@ try {
       flag(`compare lightbox ${tag}: the slider, at the slide's 90%`, "slider 90", `${big.role} ${big.value}`, big.role === "slider" && big.value === 90);
       flag(`compare lightbox ${tag}: both screens at full size`, "03-dark@full, 03-light@full", big.images.map((src) => src.split("/").pop()).join(", "), /03-dark@full\.webp$/.test(big.images[0]) && /03-light@full\.webp$/.test(big.images[1]));
       flag(`compare lightbox ${tag}: larger than the slide`, `> ${fmt(s.box.width)}`, fmt(big.box.width), big.box.width > s.box.width);
-      // Full screen (POR-56), the picture as large as 16:9 allows.
+      // The picture is as large as the window allows at 16:9 (POR-56), and the browser stays out of full screen.
       const full = () => p.evaluate(() => document.fullscreenElement?.className ?? "none");
-      await p.waitForFunction(() => document.fullscreenElement, null, { timeout: 3000 }).catch(() => {});
-      flag(`fullscreen ${tag}: the lightbox is the full screen`, "lightbox-stage", await full(), (await full()) === "lightbox-stage");
+      flag(`lightbox fill ${tag}: no browser full screen`, "none", await full(), (await full()) === "none");
       big = await compareState(p, 0, true);
       const fitW = Math.min(width, (height * 16) / 9);
-      flag(`fullscreen ${tag}: picture fills it at 16:9`, `${fmt(fitW)}×${fmt((fitW * 9) / 16)}`, `${fmt(big.box.width)}×${fmt(big.box.height)}`, Math.abs(big.box.width - fitW) <= 1 && Math.abs(big.box.height - (fitW * 9) / 16) <= 1);
+      flag(`lightbox fill ${tag}: picture fills the window at 16:9`, `${fmt(fitW)}×${fmt((fitW * 9) / 16)}`, `${fmt(big.box.width)}×${fmt(big.box.height)}`, Math.abs(big.box.width - fitW) <= 1 && Math.abs(big.box.height - (fitW * 9) / 16) <= 1);
+      const centred = [big.box.left + big.box.width / 2, big.box.top + big.box.height / 2];
+      flag(`lightbox fill ${tag}: picture centred`, `${width / 2}, ${height / 2}`, centred.map(fmt).join(", "), Math.abs(centred[0] - width / 2) <= 1 && Math.abs(centred[1] - height / 2) <= 1);
       const over = await p.evaluate(() => {
         const r = (sel) => document.querySelector(sel).getBoundingClientRect();
         const close = r(".lightbox-close");
@@ -1308,14 +1309,16 @@ try {
         const hit = document.elementFromPoint(close.left + 22, close.top + 22)?.className;
         return { caption: r(".lightbox-caption").bottom, hit, opacity: getComputedStyle(document.querySelector(".lightbox-close")).opacity, apart: label.right <= close.left || label.top >= close.bottom, focus: document.activeElement.className };
       });
-      flag(`fullscreen ${tag}: caption at the bottom, × shown and clear of LIGHT`, `${height}, 1, clear`, `${fmt(over.caption)}, ${over.opacity}, ${over.apart ? "clear" : "overlap"}`, Math.abs(over.caption - height) <= 1 && over.opacity === "1" && over.apart && /lightbox-close/.test(over.hit));
-      flag(`fullscreen ${tag}: focus on the handle, so keys move it`, "compare-handle", over.focus, over.focus === "compare-handle");
+      flag(`lightbox fill ${tag}: caption at the bottom, × shown and clear of LIGHT`, `${height}, 1, clear`, `${fmt(over.caption)}, ${over.opacity}, ${over.apart ? "clear" : "overlap"}`, Math.abs(over.caption - height) <= 1 && over.opacity === "1" && over.apart && /lightbox-close/.test(over.hit));
+      flag(`lightbox fill ${tag}: focus on the handle, so keys move it`, "compare-handle", over.focus, over.focus === "compare-handle");
       const counter = lb.counter;
       // The line itself drags too, away from the handle.
       await p.mouse.move(big.handle.x, big.box.top + big.box.height * 0.2);
       await p.mouse.down();
       await p.mouse.move(big.handle.x - big.box.width * 0.2, big.box.top + big.box.height * 0.2, { steps: 5 });
       await p.mouse.up();
+      // The divider is a frame behind the pointer.
+      await settle(p);
       await p.mouse.move(big.handle.x - big.box.width * 0.2, big.handle.y);
       await p.mouse.down();
       await p.mouse.move(big.handle.x, big.handle.y, { steps: 5 });
@@ -1324,7 +1327,7 @@ try {
       await settle(p);
       big = await compareState(p, 0, true);
       lb = await lightboxState(p);
-      flag(`fullscreen ${tag}: the divider's line drags there and back`, `90, open ${counter}`, `${big.value}, ${lb.open ? "open" : "closed"} ${lb.counter}`, Math.abs(big.value - 90) <= 1 && lb.open && lb.counter === counter);
+      flag(`lightbox fill ${tag}: the divider's line drags there and back`, `90, open ${counter}`, `${big.value}, ${lb.open ? "open" : "closed"} ${lb.counter}`, Math.abs(big.value - 90) <= 1 && lb.open && lb.counter === counter);
       await p.mouse.move(big.handle.x - big.box.width * 0.2, big.handle.y);
       await settle(p);
       if (width === 1920) await cursorRow(p, `compare lightbox ${tag}: on the picture, the disc`, true);
@@ -1347,48 +1350,37 @@ try {
       lb = await lightboxState(p);
       flag(`compare lightbox ${tag}: → moves the handle, not the slide`, `55, ${counter}`, `${big.value}, ${lb.counter}`, Math.abs(big.value - 55) <= 1 && lb.counter === counter);
       const back = async (name) => {
-        await p.waitForFunction(() => !document.fullscreenElement && !document.querySelector(".lightbox").open, null, { timeout: 3000 }).catch(() => {});
+        await p.waitForFunction(() => !document.querySelector(".lightbox").open, null, { timeout: 3000 }).catch(() => {});
         await settle(p);
         lb = await lightboxState(p);
-        const now = `${lb.open ? "open" : "closed"}, ${await full()}, dot ${await activeDot(p)}`;
-        flag(`fullscreen ${tag}: ${name}`, "closed, none, dot 1", `${now}, focus ${lb.focusEyebrow}`, now === "closed, none, dot 1" && lb.focusEyebrow === "The board");
+        const now = `${lb.open ? "open" : "closed"}, dot ${await activeDot(p)}`;
+        flag(`lightbox fill ${tag}: ${name}`, "closed, dot 1", `${now}, focus ${lb.focusEyebrow}`, now === "closed, dot 1" && lb.focusEyebrow === "The board");
       };
       await p.keyboard.press("Escape");
       await back("Esc goes back to the slide");
-      // The whole picture opens, its side quarters too; the browser's own way out closes it.
+      // The whole picture opens, its side quarters too.
       for (const [name, at, leave] of [
-        ["the browser leaving full screen closes it", 0.1, () => p.evaluate(() => document.exitFullscreen())],
+        ["Esc goes back to the slide again", 0.1, () => p.keyboard.press("Escape")],
         ["× goes back to the slide", 0.8, () => p.click(".lightbox-close")],
       ]) {
         s = await compareState(p, 1);
         await p.mouse.click(s.box.left + s.box.width * at, s.box.top + s.box.height * 0.3);
-        await p.waitForFunction(() => document.fullscreenElement, null, { timeout: 3000 }).catch(() => {});
         await settle(p);
-        flag(`fullscreen ${tag}: a click at ${at * 100}% of the slide opens it`, "lightbox-stage", await full(), (await full()) === "lightbox-stage");
+        lb = await lightboxState(p);
+        flag(`lightbox fill ${tag}: a click at ${at * 100}% of the slide opens it`, "open The board", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "The board");
         await leave().catch(() => {});
         await back(name);
       }
-      // No Fullscreen API (iPhone): the lightbox fills the window.
-      await p.evaluate(() => { document.querySelector(".lightbox-stage").requestFullscreen = undefined; });
-      await p.mouse.click(s.box.left + s.box.width * 0.4, s.box.top + s.box.height * 0.3);
-      await settle(p);
-      big = await compareState(p, 0, true);
-      flag(`fullscreen ${tag}: without the API it fills the window`, `none, ${fmt(fitW)}`, `${await full()}, ${fmt(big.box.width)}`, (await full()) === "none" && Math.abs(big.box.width - fitW) <= 1);
-      await p.keyboard.press("Escape");
-      await back("without the API, Esc goes back too");
-      await p.evaluate(() => { delete document.querySelector(".lightbox-stage").requestFullscreen; });
       // The video's middle opens it as well.
       await showSlide(p, 0);
       await clickSlide(p, 0);
       lb = await lightboxState(p);
-      flag(`fullscreen ${tag}: a click on the video opens it`, "open Recorded live", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Recorded live");
+      flag(`lightbox fill ${tag}: a click on the video opens it`, "open Recorded live", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Recorded live");
       await p.keyboard.press("Escape");
       await settle(p);
     }
     // The four plain slides after it (POR-56): one image each, also large.
     for (const [i, file, eyebrow] of [[2, "04-dark", "Agents"], [3, "05-dark", "New task"], [4, "04-light", "Agents"], [5, "05-light", "New task"]]) {
-      await p.waitForFunction(() => !document.fullscreenElement, null, { timeout: 3000 }).catch(() => {});
-      await settle(p);
       await showSlide(p, i);
       const plain = await p.evaluate((i) => {
         const slide = document.querySelector(".carousel").querySelectorAll(".slide")[i];
@@ -1992,7 +1984,6 @@ try {
     const tapped = await lightboxState(p);
     flag("touch @375: tap on the video slide opens it", "open Recorded live", `${tapped.open ? "open" : "closed"} ${tapped.eyebrow}`, tapped.open && tapped.eyebrow === "Recorded live");
     await p.keyboard.press("Escape");
-    await p.waitForFunction(() => !document.fullscreenElement, null, { timeout: 3000 }).catch(() => {});
     await settle(p);
     await p.evaluate(() => document.querySelectorAll(".carousel .slide")[0].focus({ preventScroll: true }));
     await p.keyboard.press("Enter");
@@ -2014,14 +2005,14 @@ try {
     await swipe(300, 80);
     let swiped = await lightboxState(p);
     flag("touch @375: swipe left shows the next slide", "open The board, 2 / 6, dot 1", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}, dot ${await activeDot(p)}`, swiped.open && swiped.eyebrow === "The board" && swiped.counter === "2 / 6" && (await activeDot(p)) === 1);
-    // The divider drags by touch in full screen, and that is no swipe.
+    // The divider drags by touch in the lightbox, and that is no swipe.
     const h = (await compareState(p, 0, true)).handle;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: h.x, y: h.y }] });
     for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: h.x + (112.5 * i) / 6, y: h.y }] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await settle(p);
-    const touched = { value: (await compareState(p, 0, true)).value, full: await p.evaluate(() => !!document.fullscreenElement), ...(await lightboxState(p)) };
-    flag("fullscreen touch @375: the divider drags, the slide stays", "80, full, 2 / 6", `${touched.value}, ${touched.full ? "full" : "window"}, ${touched.counter}`, Math.abs(touched.value - 80) <= 1 && touched.full && touched.counter === "2 / 6");
+    const touched = { value: (await compareState(p, 0, true)).value, ...(await lightboxState(p)) };
+    flag("lightbox fill touch @375: the divider drags, the slide stays", "80, 2 / 6", `${touched.value}, ${touched.counter}`, Math.abs(touched.value - 80) <= 1 && touched.counter === "2 / 6");
     flag("touch @375: next button still there mid-way", "shown", swiped.next ? "shown" : "hidden", swiped.next);
     await swipe(80, 300);
     swiped = await lightboxState(p);

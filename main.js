@@ -828,13 +828,12 @@ document.querySelectorAll(".slide[data-compare] .placeholder").forEach(initCompa
 // image takes its data-full file, or else the largest of its srcset, and a
 // video plays muted on a loop. Browsing it (POR-47): the arrow buttons, ← / →,
 // a swipe, or a click on either half of the image; each step moves the
-// carousel underneath along and crossfades the image. It opens full screen
-// (POR-56); where the browser has no such thing it fills the window instead.
-const lightbox= document.querySelector(".lightbox");
+// carousel underneath along and crossfades the image. The image is as
+// large as the window allows (POR-56).
+const lightbox = document.querySelector(".lightbox");
 const lightboxClose = lightbox?.querySelector(".lightbox-close");
 const lightboxPrev = lightbox?.querySelector(".lightbox-prev");
 const lightboxNext = lightbox?.querySelector(".lightbox-next");
-const lightboxStage = lightbox?.querySelector(".lightbox-stage");
 const lightboxMedia = lightbox?.querySelector(".lightbox-media");
 const lightboxText = lightbox?.querySelector(".lightbox-text");
 const lightboxCounter = lightbox?.querySelector(".lightbox-counter");
@@ -844,8 +843,6 @@ let lightboxIndex = 0;
 let lightboxStep = null;
 let lightboxDone = null;
 let lightboxPointer = null;
-let lightboxFull = false;
-let lightboxFrom = null;
 let swipeStart = null;
 let swiped = false;
 
@@ -959,43 +956,13 @@ function openLightbox(slides, index, step, done) {
   const scrollbar = innerWidth - root.clientWidth;
   if (scrollbar > 0) root.style.paddingRight = `${scrollbar}px`;
   root.classList.add("is-lightbox-open");
-  lightboxStage.append(cursorLabel);
-  lightboxFrom = { width: innerWidth, top: scrollY };
+  lightbox.append(cursorLabel);
   lightbox.showModal();
   // On a compare slide ←/→ move the divider straight away.
   (lightboxMedia.querySelector(".compare-handle") || lightboxClose).focus();
-  enterFullscreen();
 }
-
-function enterFullscreen() {
-  lightboxFull = false;
-  lightboxStage.requestFullscreen?.({ navigationUI: "hide" }).then(() => {
-    if (lightbox.open) lightboxFull = true;
-    else leaveFullscreen();
-  }, () => {});
-}
-
-function leaveFullscreen() {
-  if (document.fullscreenElement !== lightboxStage) return Promise.resolve();
-  return document.exitFullscreen().catch(() => {});
-}
-
-// The browser takes Esc for itself in full screen: leaving it closes the lightbox.
-document.addEventListener("fullscreenchange", () => {
-  if (lightboxFull && !document.fullscreenElement && lightbox.open) lightbox.close();
-});
 
 lightbox?.addEventListener("close", () => {
-  const wasFull = lightboxFull;
-  const { width, top } = lightboxFrom;
-  lightboxFull = false;
-  // The page was laid out for the whole screen meanwhile: back in the window it
-  // returns to where it stood, on the slide last shown.
-  leaveFullscreen().then(() => requestAnimationFrame(() => {
-    if (!wasFull || lightbox.open) return;
-    if (innerWidth === width) window.scrollTo({ top, behavior: "instant" });
-    lightboxDone?.(lightboxSlides[lightboxIndex]);
-  }));
   root.classList.remove("is-lightbox-open");
   root.style.removeProperty("padding-right");
   hideCursorLabel();
@@ -1600,7 +1567,7 @@ document.querySelectorAll(".case").forEach((caseEl) => {
 
   // The slide in place has three zones (POR-49, POR-52): its left and right
   // quarters step to the neighbours (when there are any), the middle opens it
-  // full screen. A press without a pointer position (keyboard, touch) is the
+  // large. A press without a pointer position (keyboard, touch) is the
   // middle, and a compare slide is all middle (POR-56).
   function videoOf(slide) {
     return slide.querySelector(".placeholder video");
@@ -1709,7 +1676,7 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     const shown = slides.filter((item) => !item.hasAttribute("data-demo"));
     const follow = (current) => scroller.scrollTo({ left: restingScrollLeft(current), behavior: "instant" });
     openLightbox(shown, shown.indexOf(slide), follow, (last) => {
-      follow(last);
+      if (slides[nearestIndex()] !== last) scroller.scrollTo({ left: restingScrollLeft(last), behavior: "auto" });
       last.focus({ preventScroll: true });
     });
   }
