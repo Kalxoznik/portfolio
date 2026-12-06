@@ -1380,7 +1380,7 @@ try {
       await settle(p);
     }
     // The four plain slides after it (POR-56): one image each, also large.
-    for (const [i, file, eyebrow] of [[2, "04-dark", "Agents"], [3, "05-dark", "New task"], [4, "04-light", "Agents"], [5, "05-light", "New task"]]) {
+    for (const [i, file, eyebrow] of [[2, "04-dark", "Agents"], [3, "04-light", "Agents"], [4, "05-dark", "New task"], [5, "05-light", "New task"]]) {
       await showSlide(p, i);
       const plain = await p.evaluate((i) => {
         const slide = document.querySelector(".carousel").querySelectorAll(".slide")[i];
@@ -1407,6 +1407,24 @@ try {
       await p.keyboard.press("Escape");
       await settle(p);
     }
+    // The order of the six slides (POR-60), stepped through in the lightbox there and back.
+    const orderFiles = ["02.mp4", "03-dark", "04-dark", "04-light", "05-dark", "05-light"];
+    await showSlide(p, 0);
+    await clickSlide(p, 0);
+    for (const i of [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]) {
+      const at = Number((await lightboxState(p)).counter?.split(" / ")[0]) - 1;
+      if (at !== i) await p.evaluate((sel) => document.querySelector(sel).click(), i > at ? ".lightbox-next" : ".lightbox-prev");
+      await settle(p);
+      const step = await p.evaluate(() => ({
+        file: document.querySelector(".lightbox-media video, .lightbox-media img")?.getAttribute("src").split("/").pop().replace(/(@full)?\.webp$/, ""),
+        counter: document.querySelector(".lightbox-counter")?.textContent,
+      }));
+      const now = `${step.file}, ${step.counter}, dot ${await activeDot(p)}`;
+      const expected = `${orderFiles[i]}, ${i + 1} / 6, dot ${i}`;
+      flag(`order ${tag}: lightbox at slide ${i + 1}`, expected, now, now === expected);
+    }
+    await p.keyboard.press("Escape");
+    await settle(p);
     const over = await p.evaluate(overflowX);
     flag(`compare ${tag}: no horizontal scroll`, "0", over, over <= 0);
     await p.context().close();
