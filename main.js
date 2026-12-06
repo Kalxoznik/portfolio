@@ -687,7 +687,7 @@ if (gl) {
 // "← PREV" over a sliver of the previous slide can still be read. The lightbox
 // uses the same pill (POR-47): its look is .cursor-label in styles.css, its
 // words are here.
-const CURSOR_TEXT = { next: "NEXT →", prev: "← PREV", zoom: "ZOOM", demo: "OPEN LIVE PREVIEW", close: "CLOSE", pause: "PAUSE", play: "PLAY" };
+const CURSOR_TEXT = { next: "NEXT →", prev: "← PREV", zoom: "ZOOM", demo: "OPEN LIVE PREVIEW", close: "CLOSE" };
 // The cursor is a round disc with an icon and no words (POR-53): it inverts
 // whatever is under it (styles.css), and the icon is cut out of it. The words
 // above stay as its data-label, for the checks and for whoever reads the DOM.
@@ -699,8 +699,6 @@ const CURSOR_ICONS = {
   // The demo slides in beside the site, it does not leave it: an arrow pushing against a panel's edge.
   [CURSOR_TEXT.demo]: cursorIcon('<path d="M16.5 12H3.5M9.5 6l-6 6 6 6M20.5 4v16"/>'),
   [CURSOR_TEXT.close]: cursorIcon('<path d="M6 6l12 12M18 6L6 18"/>'),
-  [CURSOR_TEXT.pause]: cursorIcon('<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>'),
-  [CURSOR_TEXT.play]: cursorIcon('<path d="M8 5v14l11-7z" fill="currentColor"/>'),
 };
 const fineHover = window.matchMedia("(hover: hover) and (pointer: fine)");
 const cursorLabel = document.createElement("div");
@@ -830,12 +828,13 @@ document.querySelectorAll(".slide[data-compare] .placeholder").forEach(initCompa
 // image takes its data-full file, or else the largest of its srcset, and a
 // video plays muted on a loop. Browsing it (POR-47): the arrow buttons, ← / →,
 // a swipe, or a click on either half of the image; each step moves the
-// carousel underneath along and crossfades the image.
-const lightbox = document.querySelector(".lightbox");
+// carousel underneath along and crossfades the image. It opens full screen
+// (POR-56); where the browser has no such thing it fills the window instead.
+const lightbox= document.querySelector(".lightbox");
 const lightboxClose = lightbox?.querySelector(".lightbox-close");
 const lightboxPrev = lightbox?.querySelector(".lightbox-prev");
 const lightboxNext = lightbox?.querySelector(".lightbox-next");
-const lightboxFigure = lightbox?.querySelector(".lightbox-figure");
+const lightboxStage = lightbox?.querySelector(".lightbox-stage");
 const lightboxMedia = lightbox?.querySelector(".lightbox-media");
 const lightboxText = lightbox?.querySelector(".lightbox-text");
 const lightboxCounter = lightbox?.querySelector(".lightbox-counter");
@@ -845,6 +844,8 @@ let lightboxIndex = 0;
 let lightboxStep = null;
 let lightboxDone = null;
 let lightboxPointer = null;
+let lightboxFull = false;
+let lightboxFrom = null;
 let swipeStart = null;
 let swiped = false;
 
@@ -852,21 +853,6 @@ function lightboxSource(media) {
   return media.dataset.full
     || media.getAttribute("srcset")?.split(",").pop().trim().split(/\s+/)[0]
     || media.getAttribute("src");
-}
-
-// The figure stops at the file's own width, so it is never shown larger than
-// it is. A vector has no such width.
-function capToFile(box, media, src) {
-  if (/\.svg(?:[?#]|$)/i.test(src || "")) return;
-  const fit = () => {
-    const width = media.naturalWidth || media.videoWidth;
-    if (width && lightboxMedia.firstElementChild === box) lightboxFigure.style.maxWidth = `${width}px`;
-  };
-  // The clone still carries the slide's small file until the big one arrives:
-  // measure only what has finished loading.
-  const video = media.tagName === "VIDEO";
-  if (video ? media.readyState >= 1 : media.complete && media.naturalWidth) fit();
-  else media.addEventListener(video ? "loadedmetadata" : "load", fit, { once: true });
 }
 
 function preloadLightbox(index) {
@@ -882,7 +868,6 @@ function showLightboxSlide(index, direction = 0) {
   const slide = lightboxSlides[index];
   const box = slide.querySelector(".placeholder").cloneNode(true);
   const media = box.querySelector("img, video");
-  lightboxFigure.style.removeProperty("max-width");
   // A compare slide has two images, the dark and the light: both go large.
   box.querySelectorAll("img, video").forEach((item) => {
     const src = lightboxSource(item);
@@ -905,7 +890,6 @@ function showLightboxSlide(index, direction = 0) {
   lightboxMedia.querySelectorAll(".is-leaving").forEach((el) => el.remove());
   const old = lightboxMedia.firstElementChild;
   lightboxMedia.prepend(box);
-  if (media) capToFile(box, media, media.getAttribute("src"));
   if (old && direction && !motionMedia.matches) {
     const options = { duration: LIGHTBOX_MS, easing: "ease" };
     old.classList.add("is-leaving");
@@ -975,12 +959,43 @@ function openLightbox(slides, index, step, done) {
   const scrollbar = innerWidth - root.clientWidth;
   if (scrollbar > 0) root.style.paddingRight = `${scrollbar}px`;
   root.classList.add("is-lightbox-open");
-  lightbox.append(cursorLabel);
+  lightboxStage.append(cursorLabel);
+  lightboxFrom = { width: innerWidth, top: scrollY };
   lightbox.showModal();
-  lightboxClose.focus();
+  // On a compare slide ←/→ move the divider straight away.
+  (lightboxMedia.querySelector(".compare-handle") || lightboxClose).focus();
+  enterFullscreen();
 }
 
+function enterFullscreen() {
+  lightboxFull = false;
+  lightboxStage.requestFullscreen?.({ navigationUI: "hide" }).then(() => {
+    if (lightbox.open) lightboxFull = true;
+    else leaveFullscreen();
+  }, () => {});
+}
+
+function leaveFullscreen() {
+  if (document.fullscreenElement !== lightboxStage) return Promise.resolve();
+  return document.exitFullscreen().catch(() => {});
+}
+
+// The browser takes Esc for itself in full screen: leaving it closes the lightbox.
+document.addEventListener("fullscreenchange", () => {
+  if (lightboxFull && !document.fullscreenElement && lightbox.open) lightbox.close();
+});
+
 lightbox?.addEventListener("close", () => {
+  const wasFull = lightboxFull;
+  const { width, top } = lightboxFrom;
+  lightboxFull = false;
+  // The page was laid out for the whole screen meanwhile: back in the window it
+  // returns to where it stood, on the slide last shown.
+  leaveFullscreen().then(() => requestAnimationFrame(() => {
+    if (!wasFull || lightbox.open) return;
+    if (innerWidth === width) window.scrollTo({ top, behavior: "instant" });
+    lightboxDone?.(lightboxSlides[lightboxIndex]);
+  }));
   root.classList.remove("is-lightbox-open");
   root.style.removeProperty("padding-right");
   hideCursorLabel();
@@ -1578,22 +1593,21 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     if (hasArrived(slide) || (whole && slides.some(hasArrived))) {
       const edge = edgeZone(slide, box);
       if (edge) return edge;
-      if (videoOf(slide)) return videoOf(slide).paused ? "play" : "pause";
       return "zoom";
     }
     return box.left > view.left ? "next" : "prev";
   }
 
   // The slide in place has three zones (POR-49, POR-52): its left and right
-  // quarters step to the neighbours (when there are any), the middle opens an
-  // image large or pauses and plays a video, which has no player controls. A
-  // press without a pointer position (keyboard, touch) is the middle.
+  // quarters step to the neighbours (when there are any), the middle opens it
+  // full screen. A press without a pointer position (keyboard, touch) is the
+  // middle, and a compare slide is all middle (POR-56).
   function videoOf(slide) {
     return slide.querySelector(".placeholder video");
   }
 
   function edgeZone(slide, box) {
-    if (pointerX === null) return null;
+    if (pointerX === null || slide.hasAttribute("data-compare")) return null;
     const index = slides.indexOf(slide);
     const at = (pointerX - box.left) / box.width;
     // A step only while there is somewhere to go that way: on a wide screen the
@@ -1682,8 +1696,6 @@ document.querySelectorAll(".case").forEach((caseEl) => {
       goTo(slides.indexOf(slide));
     } else if (zone === "step-next" || zone === "step-prev") {
       goTo(stopBeside(zone === "step-next" ? 1 : -1));
-    } else if (zone === "pause" || zone === "play") {
-      toggleVideo(slide);
     } else if (zone === "demo") {
       openDemo(caseEl.dataset.case);
     } else {
@@ -1697,7 +1709,7 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     const shown = slides.filter((item) => !item.hasAttribute("data-demo"));
     const follow = (current) => scroller.scrollTo({ left: restingScrollLeft(current), behavior: "instant" });
     openLightbox(shown, shown.indexOf(slide), follow, (last) => {
-      if (slides[nearestIndex()] !== last) scroller.scrollTo({ left: restingScrollLeft(last), behavior: "auto" });
+      follow(last);
       last.focus({ preventScroll: true });
     });
   }
@@ -1754,8 +1766,8 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   });
 
   scroller.addEventListener("keydown", (event) => {
-    // On a video slide the keyboard has no edges to aim at: Enter opens it large
-    // like any screen, Space pauses and plays it.
+    // On a video slide Enter opens it large like any screen, Space pauses and
+    // plays it.
     if (event.key === "Enter" && slides.includes(event.target)) {
       event.preventDefault();
       const zone = slideZone(event.target);

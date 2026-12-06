@@ -166,6 +166,26 @@
               </div>
               <p class="caption"><span class="eyebrow">New task</span><span class="caption-text">A task or a whole new board starts from one dialog, with its column and assignees.</span></p>
             </article>
+            <article class="slide">
+              <div class="placeholder">
+                <img src="assets/cases/creative-space/04-light.webp"
+                     srcset="assets/cases/creative-space/04-light.webp 1x, assets/cases/creative-space/04-light@2x.webp 2x"
+                     data-full="assets/cases/creative-space/04-light@full.webp"
+                     width="1200" height="675" alt="Each agent is a member with its own role, engine and effort, and the worker shows what is running right now."
+                     loading="lazy" decoding="async" draggable="false">
+              </div>
+              <p class="caption"><span class="eyebrow">Agents</span><span class="caption-text">Each agent is a member with its own role, engine and effort, and the worker shows what is running right now.</span></p>
+            </article>
+            <article class="slide">
+              <div class="placeholder">
+                <img src="assets/cases/creative-space/05-light.webp"
+                     srcset="assets/cases/creative-space/05-light.webp 1x, assets/cases/creative-space/05-light@2x.webp 2x"
+                     data-full="assets/cases/creative-space/05-light@full.webp"
+                     width="1200" height="675" alt="A task or a whole new board starts from one dialog, with its column and assignees."
+                     loading="lazy" decoding="async" draggable="false">
+              </div>
+              <p class="caption"><span class="eyebrow">New task</span><span class="caption-text">A task or a whole new board starts from one dialog, with its column and assignees.</span></p>
+            </article>
             <!-- Live preview (POR-46), hidden in POR-54. To bring it back, uncomment this slide and put data-demo back on the case (see above).
             <article class="slide" data-demo>
               <div class="placeholder">
@@ -351,6 +371,8 @@
       </div>
     </footer>
     <dialog class="lightbox" aria-label="Screen preview">
+      <!-- A dialog itself cannot go full screen, so this does (main.js). -->
+      <div class="lightbox-stage">
       <button class="lightbox-button lightbox-close" type="button" aria-label="Close preview">×</button>
       <button class="lightbox-button lightbox-nav lightbox-prev" type="button" aria-label="Previous screen">
         <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -369,6 +391,7 @@
           <span class="lightbox-counter"></span>
         </figcaption>
       </figure>
+      </div>
     </dialog>
     <div class="demo" hidden>
       <span class="demo-edge-start" tabindex="0"></span>

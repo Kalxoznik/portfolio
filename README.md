@@ -47,8 +47,7 @@ Plain HTML, CSS and JavaScript: open `index.html` straight from disk.
    ```
 
    It loads only in the lightbox (and when a neighbouring slide is open there).
-   The lightbox fits it to the window and never shows a file larger than its own
-   width. A `<video>` in the box works the same way and plays there muted, on a loop.
+   The lightbox opens full screen and fits the picture to it. A `<video>` in the box works the same way and plays there muted, on a loop.
 
 5. **Video slide.** Put a `<video>` in the box instead of the image and mark the
    slide with `data-video`. Export **1920 × 1080, MP4 (H.264), no sound**, 10–15 s,
@@ -66,7 +65,8 @@ Plain HTML, CSS and JavaScript: open `index.html` straight from disk.
    ```
 
    It has no controls: it plays while its slide is in place and on screen, the
-   middle pauses and plays, the left and right quarters step to the neighbours.
+   middle opens it full screen, the left and right quarters step to the
+   neighbours, Space pauses and plays.
    A video of another aspect shows whole in the box, on the box colour
    (`object-fit: contain`).
    Full-size sources (PNG screens, raw video) live in `design-source/`, which is
