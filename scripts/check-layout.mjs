@@ -244,7 +244,9 @@ try {
         const dd = rect(d.querySelector("dd"));
         return { dt, dd, box: rect(d), name: d.querySelector("dt").textContent };
       });
-      const lines = Math.round(text.height / parseFloat(getComputedStyle(p).lineHeight));
+      // Four paragraphs (POR-67): count their lines, not the gaps between them.
+      const textHeight = [...p.children].reduce((sum, el) => sum + rect(el).height, 0);
+      const lines = Math.round(textHeight / parseFloat(getComputedStyle(p).lineHeight));
       return {
         titleBottom: title.bottom,
         metaTop: meta.top,
@@ -266,7 +268,7 @@ try {
         num(`case meta: pair ${i}→${i + 1} gap`, 24, pairs[i].box.left - pairs[i - 1].box.right, 0.5);
       }
       num("case meta: ROLE dt→dd gap", 7, pairs[0].dd.left - pairs[0].dt.right, 0.5);
-      flag("case text: at most 5 lines", "≤ 5", c.lines, c.lines <= 5);
+      flag("case text: six lines (POR-67)", "6", c.lines, c.lines === 6);
     }
     const sameLine = pairs.every((q) => Math.abs(q.dt.bottom - q.dd.bottom) <= 2 && q.dd.left >= q.dt.right && q.dt.height <= 17 && q.dd.height <= 18);
     flag(`case meta: each dt on one line with its dd @${width}`, "yes", sameLine ? "yes" : "no", sameLine);
@@ -304,8 +306,8 @@ try {
   // pairs, then the text. The carousel keeps its 24px under the text, so the
   // dots and case 2 moved down by the meta row.
   num("case 1 carousel top = summary bottom + 24", m.case1Summary ? m.case1Summary.top + m.case1Summary.height + 24 : null, v(m.case1Carousel, "top"));
-  num("case 1 dots top (POR-32)", 2141, v(m.case1Dots, "top"));
-  num("case 2 title top (text, POR-32)", 2315, v(m.case2Title, "textTop"));
+  num("case 1 dots top (POR-67)", 2244, v(m.case1Dots, "top"));
+  num("case 2 title top (text, POR-67)", 2418,v(m.case2Title, "textTop"));
   num("Experience H2 top = about + 118 (text)", plus(m.about, "top", 118), v(m.aboutTitle, "textTop"));
   num("first timeline date = H2 + 100 (text)", plus(m.aboutTitle, "textTop", 100), v(m.timelineDate, "textTop"));
   num("footer height", 1080, v(m.footer, "height"));
