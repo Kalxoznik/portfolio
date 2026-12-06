@@ -456,6 +456,7 @@ a {
 }
 
 .carousel {
+  --slide-width: min(1200px, 86vw);
   display: flex;
   gap: 20px;
   margin-top: 24px;
@@ -481,7 +482,7 @@ a {
 
 .slide {
   flex: none;
-  width: 1200px;
+  width: var(--slide-width);
   scroll-snap-align: start;
 }
 
@@ -492,10 +493,14 @@ a {
 
 /* Once you step on, a quarter of the slide before stays in view on the left:
    easy to see and to click back to (POR-52). main.js reads this inset too.
+   Below 1540 less of it stays, so the slide itself ends 20px inside the window.
    Narrower layouts keep the slide at the gutter, there is no room to spare. */
 @media (min-width: 1081px) {
   .slide + .slide {
-    scroll-margin-left: calc(1200px * 0.25 + 20px - var(--gutter));
+    scroll-margin-left: min(
+      var(--slide-width) * 0.25 + 20px - var(--gutter),
+      100vw - var(--slide-width) - var(--gutter) - 20px
+    );
   }
 }
 
@@ -1764,10 +1769,6 @@ a:focus-visible .roll-char > span {
     padding-top: 0;
     /* The demo column opens on the case's anchor (POR-46). */
     scroll-margin-top: var(--header-height);
-  }
-
-  .slide {
-    width: min(1200px, 86vw);
   }
 }
 

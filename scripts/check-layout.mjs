@@ -862,7 +862,7 @@ try {
   }
 
   // Every carousel slide is one size (POR-42; 16:9 since POR-54): 1200×675 at
-  // 1920, the same aspect at every narrower width, min(1200, 86vw) below 1081.
+  // 1920, the same aspect and min(1200, 86vw) at every width.
   for (const width of [1920, 1400, 1081, 1080, 721, 720, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -872,7 +872,7 @@ try {
         return [r.width, r.height];
       })
     );
-    const expectedW = width <= 1080 ? Math.min(1200, width * 0.86) : 1200;
+    const expectedW = Math.min(1200, width * 0.86);
     const expectedH = (expectedW * 9) / 16;
     // Creative Space: the video and three dark/light compare slides, no demo slide; three in the other case.
     flag(`slides: ${sizes.length} found @${width}`, "7", sizes.length, sizes.length === 7);
@@ -1193,10 +1193,21 @@ try {
     await p.evaluate((i) => document.querySelectorAll(".carousel-dots")[0].children[i].click(), i);
     await settle(p);
   };
+  // The round cursor shows over the picture and not over the handle, where the
+  // native ew-resize does. Read on the handle in front: the lightbox's, if open.
+  const cursorRow = async (p, name, disc) => {
+    const now = await p.evaluate(() => ({
+      disc: document.querySelector(".cursor-label").classList.contains("is-visible"),
+      native: getComputedStyle(document.querySelector(".lightbox-media .compare-handle") || document.querySelector(".carousel .compare-handle")).cursor,
+    }));
+    const text = (c) => (c.disc ? "disc" : `no disc, ${c.native}`);
+    const expected = disc ? "disc" : "no disc, ew-resize";
+    flag(name, expected, text(now), text(now) === expected);
+  };
   for (const [theme, width, height] of [["dark", 1920, 1080], ["light", 1920, 1080], ["dark", 375, 812], ["light", 375, 812]]) {
     const tag = `${theme} @${width}`;
     const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
-    const shown = await p.evaluate(() => {
+    const shown =await p.evaluate(() => {
       const c = document.querySelector(".carousel");
       const video = c.querySelector(".slide[data-video] video");
       return {
@@ -1225,15 +1236,16 @@ try {
 
     // Mouse drag on the handle: the divider follows, the carousel stays.
     const dot = await activeDot(p);
-    await p.mouse.move(s.handle.x, s.handle.y);
+    await p.mouse.move(s.handle.x - s.box.width * 0.2, s.handle.y);
     await settle(p);
-    const cursor = await p.evaluate(() => ({
-      pill: document.querySelector(".cursor-label").classList.contains("is-visible"),
-      native: getComputedStyle(document.querySelector(".carousel .compare-handle")).cursor,
-    }));
-    if (width === 1920) flag(`compare ${tag}: over the handle no pill, ew-resize`, "no pill, ew-resize", `${cursor.pill ? "pill" : "no pill"}, ${cursor.native}`, !cursor.pill && cursor.native === "ew-resize");
+    if (width === 1920) await cursorRow(p, `compare ${tag}: on the picture, the disc`, true);
+    await p.mouse.move(s.handle.x, s.handle.y, { steps: 10 });
+    await settle(p);
+    if (width === 1920) await cursorRow(p, `compare ${tag}: from the picture onto the handle, no disc`, false);
     await p.mouse.down();
     await p.mouse.move(s.handle.x - s.box.width * 0.3, s.handle.y, { steps: 6 });
+    await settle(p);
+    if (width === 1920) await cursorRow(p, `compare ${tag}: during the drag, no disc`, false);
     await p.mouse.up();
     await settle(p);
     let after = await compareState(p, 1);
@@ -1280,9 +1292,16 @@ try {
       flag(`compare lightbox ${tag}: both screens at full size`, "03-dark@full, 03-light@full", big.images.map((src) => src.split("/").pop()).join(", "), /03-dark@full\.webp$/.test(big.images[0]) && /03-light@full\.webp$/.test(big.images[1]));
       flag(`compare lightbox ${tag}: larger than the slide`, `> ${fmt(s.box.width)}`, fmt(big.box.width), big.box.width > s.box.width);
       const counter = lb.counter;
-      await p.mouse.move(big.handle.x, big.handle.y);
+      await p.mouse.move(big.handle.x - big.box.width * 0.2, big.handle.y);
+      await settle(p);
+      if (width === 1920) await cursorRow(p, `compare lightbox ${tag}: on the picture, the disc`, true);
+      await p.mouse.move(big.handle.x, big.handle.y, { steps: 10 });
+      await settle(p);
+      if (width === 1920) await cursorRow(p, `compare lightbox ${tag}: from the picture onto the handle, no disc`, false);
       await p.mouse.down();
       await p.mouse.move(big.handle.x - big.box.width * 0.4, big.handle.y, { steps: 6 });
+      await settle(p);
+      if (width === 1920) await cursorRow(p, `compare lightbox ${tag}: during the drag, no disc`, false);
       await p.mouse.up();
       await settle(p);
       big = await compareState(p, 0, true);
@@ -1299,6 +1318,23 @@ try {
     }
     const over = await p.evaluate(overflowX);
     flag(`compare ${tag}: no horizontal scroll`, "0", over, over <= 0);
+    await p.context().close();
+  }
+
+  // At rest slides 2 and 3 are whole in the window at every desktop width,
+  // both labels with them.
+  for (const width of [1920, 1540, 1512, 1440, 1280, 1201, 1081]) {
+    const p = await openCarouselPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    for (const i of [1, 2]) {
+      await showSlide(p, i);
+      const { box, labels, scrollLeft } = await compareState(p, i);
+      const right = box.left + box.width;
+      const tag = `slide ${i + 1} at rest @${width}`;
+      flag(`${tag}: whole in the window`, `0 … ${width}`, `${fmt(box.left)} … ${fmt(right)}`, box.left >= 0 && right <= width);
+      flag(`${tag}: 16:9`, fmt((box.width * 9) / 16), fmt(box.height), Math.abs((box.width * 9) / 16 - box.height) <= 1);
+      flag(`${tag}: both labels in the window`, `0 … ${width}`, labels.map((l) => `${l.text} ${fmt(l.left)}–${fmt(l.right)}`).join(", "), labels.length === 2 && labels.every((l) => l.left >= 0 && l.right <= width));
+      if (width === 1920 && i === 1) num(`${tag}: scroll position`, 977, scrollLeft, 1);
+    }
     await p.context().close();
   }
 
@@ -1406,7 +1442,7 @@ try {
     flag(`lightbox ${tag}: caption label is light`, "rgb(255, 248, 227)", lb.eyebrowColor, lb.eyebrowColor === "rgb(255, 248, 227)");
     const fits = lb.media[0] >= 0 && lb.media[1] >= 0 && lb.media[2] <= width && lb.captionBottom <= height;
     flag(`lightbox ${tag}: image and caption fit the window`, `0 … ${width}, ≤ ${height}`, `${lb.media.map(fmt).join(" ")}, caption ${fmt(lb.captionBottom)}`, fits);
-    flag(`lightbox ${tag}: image larger than the slide`, width === 1920 ? "> 1127" : "> 322.5", fmt(lb.media[2] - lb.media[0]), lb.media[2] - lb.media[0] > (width === 1920 ? 1127 : 322.5));
+    flag(`lightbox ${tag}: image larger than the slide`, width === 1920 ? "> 1200" : "> 322.5", fmt(lb.media[2] - lb.media[0]), lb.media[2] - lb.media[0] > (width === 1920 ? 1200 : 322.5));
     flag(`lightbox ${tag}: cursor pill gone`, "hidden", (await labelState(p)).visible ? "visible" : "hidden", !(await labelState(p)).visible);
     flag(`lightbox ${tag}: page scroll locked`, "hidden", lb.rootOverflow, lb.rootOverflow === "hidden");
     num(`lightbox ${tag}: the page does not shift sideways`, logoBefore, await logoLeft(), 0.5);

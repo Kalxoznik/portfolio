@@ -791,8 +791,10 @@ function initCompare(box) {
     handle.setPointerCapture(pointer);
   });
   handle.addEventListener("pointermove", (event) => {
+    // A plain hover goes through, so the round cursor hides over the handle.
+    if (event.pointerId !== pointer) return;
     event.stopPropagation();
-    if (event.pointerId === pointer) setCompare(box, at(event.clientX), false);
+    setCompare(box, at(event.clientX), false);
   });
   const release = (event) => {
     event.stopPropagation();
