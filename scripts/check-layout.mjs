@@ -1294,11 +1294,11 @@ try {
       flag(`compare lightbox ${tag}: the slider, at the slide's 90%`, "slider 90", `${big.role} ${big.value}`, big.role === "slider" && big.value === 90);
       flag(`compare lightbox ${tag}: both screens at full size`, "03-dark@full, 03-light@full", big.images.map((src) => src.split("/").pop()).join(", "), /03-dark@full\.webp$/.test(big.images[0]) && /03-light@full\.webp$/.test(big.images[1]));
       flag(`compare lightbox ${tag}: larger than the slide`, `> ${fmt(s.box.width)}`, fmt(big.box.width), big.box.width > s.box.width);
-      // The picture is as large as the window allows at 16:9 (POR-56), up to its own 1920 (POR-58), and the browser stays out of full screen.
+      // The picture is as large as the window allows at 16:9 (POR-56), up to its own 3840 (POR-58, POR-59), and the browser stays out of full screen.
       const full = () => p.evaluate(() => document.fullscreenElement?.className ?? "none");
       flag(`lightbox fill ${tag}: no browser full screen`, "none", await full(), (await full()) === "none");
       big = await compareState(p, 0, true);
-      const fitW = Math.min(width, (height * 16) / 9, 1920);
+      const fitW = Math.min(width, (height * 16) / 9, 3840);
       flag(`lightbox fill ${tag}: picture fills the window at 16:9`, `${fmt(fitW)}×${fmt((fitW * 9) / 16)}`, `${fmt(big.box.width)}×${fmt(big.box.height)}`, Math.abs(big.box.width - fitW) <= 1 && Math.abs(big.box.height - (fitW * 9) / 16) <= 1);
       const centred = [big.box.left + big.box.width / 2, big.box.top + big.box.height / 2];
       flag(`lightbox fill ${tag}: picture centred`, `${width / 2}, ${height / 2}`, centred.map(fmt).join(", "), Math.abs(centred[0] - width / 2) <= 1 && Math.abs(centred[1] - height / 2) <= 1);
@@ -1906,8 +1906,9 @@ try {
 
   // Every slide fits the window, up to its file's own size (POR-58): the video,
   // the compare slide and the plain ones, and again after the window is resized.
-  {
-    const p = await openCarouselPage({ viewport: { width: 2560, height: 1440 }, reducedMotion: "reduce" });
+  // The screens are 3840 wide, on a dense screen too (POR-59).
+  for (const dpr of [1, 2]) {
+    const p = await openCarouselPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
     await p.evaluate(() => document.querySelector(".carousel .slide").focus({ preventScroll: true }));
     await p.keyboard.press("Enter");
     for (let i = 0; i < 6; i += 1) {
@@ -1931,10 +1932,10 @@ try {
             }),
           };
         });
-        const w = Math.min(width, (height * 16) / 9, got.natural[0][0]);
+        const w = Math.min(width, (height * 16) / 9, i ? 3840 : got.natural[0][0]);
         const want = [w, (w * 9) / 16, width / 2, height / 2];
         const ok = got.counter === `${i + 1} / 6` && got.rects.every((r) => r.every((n, k) => Math.abs(n - want[k]) <= 1));
-        flag(`lightbox cap ${width}x${height}: slide ${i + 1}, at most 100%, centred`, `${fmt(want[0])}x${fmt(want[1])} at ${fmt(want[2])}, ${fmt(want[3])}`, `${got.rects.map((r) => r.map(fmt).join(" ")).join(" | ")}, file ${got.natural.join(" | ")}, ${got.counter}`, ok);
+        flag(`lightbox cap ${width}x${height} @${dpr}x: slide ${i + 1}, at most 100%, centred`, `${fmt(want[0])}x${fmt(want[1])} at ${fmt(want[2])}, ${fmt(want[3])}`, `${got.rects.map((r) => r.map(fmt).join(" ")).join(" | ")}, file ${got.natural.join(" | ")}, ${got.counter}`, ok);
       }
       await p.setViewportSize({ width: 2560, height: 1440 });
     }

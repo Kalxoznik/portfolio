@@ -879,7 +879,9 @@ function showLightboxSlide(index, direction = 0) {
   box.querySelectorAll("img, video").forEach((item) => {
     const src = lightboxSource(item);
     if (src) item.setAttribute("src", src);
-    item.removeAttribute("srcset");
+    // Not just removed: on a dense screen the clone would stay at 2x, and the
+    // large file would be capped at half its width.
+    if (item.hasAttribute("srcset")) item.setAttribute("srcset", `${src} 1x`);
     item.removeAttribute("loading");
     if (item.tagName === "VIDEO") {
       item.muted = true;
