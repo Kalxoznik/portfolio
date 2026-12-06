@@ -840,7 +840,7 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await timelineChecks(375);
-  for (const width of [375, 720, 721, 1080, 1081, 1200, 1201, 1399, 1400]) {
+  for (const width of [375, 720, 721, 1080, 1081, 1200, 1201, 1399, 1400, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await caseHeadChecks(width);
