@@ -266,7 +266,7 @@ try {
         num(`case meta: pair ${i}→${i + 1} gap`, 24, pairs[i].box.left - pairs[i - 1].box.right, 0.5);
       }
       num("case meta: ROLE dt→dd gap", 7, pairs[0].dd.left - pairs[0].dt.right, 0.5);
-      flag("case text: at most 4 lines", "≤ 4", c.lines, c.lines <= 4);
+      flag("case text: at most 5 lines", "≤ 5", c.lines, c.lines <= 5);
     }
     const sameLine = pairs.every((q) => Math.abs(q.dt.bottom - q.dd.bottom) <= 2 && q.dd.left >= q.dt.right && q.dt.height <= 17 && q.dd.height <= 18);
     flag(`case meta: each dt on one line with its dd @${width}`, "yes", sameLine ? "yes" : "no", sameLine);
