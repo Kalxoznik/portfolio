@@ -422,6 +422,10 @@ a {
   opacity: 0.85;
 }
 
+.case-summary .text-link {
+  color: var(--text-primary);
+}
+
 /* One row of pairs under the title (POR-32); a pair wraps whole. */
 .case-meta {
   display: flex;
