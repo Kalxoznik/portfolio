@@ -57,7 +57,7 @@ Plain HTML, CSS and JavaScript: open `index.html` straight from disk.
    ```html
    <article class="slide" data-video>
      <div class="placeholder">
-       <video src="assets/cases/creative-space/02.mp4" poster="assets/cases/creative-space/02-poster.jpg"
+       <video src="assets/cases/creative-space/flow.mp4" poster="assets/cases/creative-space/flow-poster.webp"
               width="1200" height="675" muted loop playsinline preload="metadata" disablepictureinpicture aria-label="…"></video>
        <span class="video-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="6.5" width="12" height="11" rx="2.8"/><path d="M16.9 10.6l3.4-2.3v7.4l-3.4-2.3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>
      </div>

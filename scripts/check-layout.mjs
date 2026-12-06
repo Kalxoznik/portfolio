@@ -1375,7 +1375,7 @@ try {
       await showSlide(p, 0);
       await clickSlide(p, 0);
       lb = await lightboxState(p);
-      flag(`lightbox fill ${tag}: a click on the video opens it`, "open Recorded live", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Recorded live");
+      flag(`lightbox fill ${tag}: a click on the video opens it`, "open Board flow", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Board flow");
       await p.keyboard.press("Escape");
       await settle(p);
     }
@@ -1408,7 +1408,7 @@ try {
       await settle(p);
     }
     // The order of the six slides (POR-60), stepped through in the lightbox there and back.
-    const orderFiles = ["02.mp4", "03-dark", "04-dark", "04-light", "05-dark", "05-light"];
+    const orderFiles = ["flow.mp4", "03-dark", "04-dark", "04-light", "05-dark", "05-light"];
     await showSlide(p, 0);
     await clickSlide(p, 0);
     for (const i of [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]) {
@@ -2038,14 +2038,14 @@ try {
     await p.touchscreen.tap(b.x, b.y);
     await settle(p);
     const tapped = await lightboxState(p);
-    flag("touch @375: tap on the video slide opens it", "open Recorded live", `${tapped.open ? "open" : "closed"} ${tapped.eyebrow}`, tapped.open && tapped.eyebrow === "Recorded live");
+    flag("touch @375: tap on the video slide opens it", "open Board flow", `${tapped.open ? "open" : "closed"} ${tapped.eyebrow}`, tapped.open && tapped.eyebrow === "Board flow");
     await p.keyboard.press("Escape");
     await settle(p);
     await p.evaluate(() => document.querySelectorAll(".carousel .slide")[0].focus({ preventScroll: true }));
     await p.keyboard.press("Enter");
     await settle(p);
     const lb = await lightboxState(p);
-    flag("touch @375: Enter on the video slide opens it large", "open Recorded live", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Recorded live");
+    flag("touch @375: Enter on the video slide opens it large", "open Board flow", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Board flow");
 
     // A real swipe across the image (POR-47); Playwright's touchscreen only taps.
     const cdp = await p.context().newCDPSession(p);
@@ -2085,7 +2085,7 @@ try {
     flag("touch @375: next button still there mid-way", "shown", swiped.next ? "shown" : "hidden", swiped.next);
     await swipe(80, 300);
     swiped = await lightboxState(p);
-    flag("touch @375: swipe right steps back, stays open", "open Recorded live, 1 / 6", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}`, swiped.open && swiped.eyebrow === "Recorded live" && swiped.counter === "1 / 6");
+    flag("touch @375: swipe right steps back, stays open", "open Board flow, 1 / 6", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}`, swiped.open && swiped.eyebrow === "Board flow" && swiped.counter === "1 / 6");
     const imgMid = await p.evaluate(() => {
       const r = document.querySelector(".lightbox-media").getBoundingClientRect();
       return { x: r.left + r.width * 0.75, y: r.top + r.height / 2 };
@@ -2093,7 +2093,7 @@ try {
     await p.touchscreen.tap(imgMid.x, imgMid.y);
     await settle(p);
     swiped = await lightboxState(p);
-    flag("touch @375: a tap on the image keeps it open", "open Recorded live", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}`, swiped.open && swiped.eyebrow === "Recorded live");
+    flag("touch @375: a tap on the image keeps it open", "open Board flow", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}`, swiped.open && swiped.eyebrow === "Board flow");
     await p.keyboard.press("Escape");
     await settle(p);
     flag("touch @375: closes on the slide reached", "dot 0", `dot ${await activeDot(p)}`, (await activeDot(p)) === 0);
