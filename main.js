@@ -756,6 +756,73 @@ function hideCursorLabel() {
   cursorLabel.classList.remove("is-visible");
 }
 
+// Compare slide (POR-54): the dark screen, and the light one over it, shown
+// right of a divider. The handle is a slider: drag it (mouse or touch), or
+// ←/→ by 5%, Home and End. It keeps its presses to itself, so it neither drags
+// the carousel nor opens or steps the slide; the rest of the slide works as
+// any other. The lightbox wires its clone of the box the same way.
+const COMPARE_STEP = 5;
+
+function setCompare(box, value, ease) {
+  const at = Math.min(100, Math.max(0, value));
+  box.classList.toggle("is-compare-easing", ease);
+  box.style.setProperty("--compare", `${at}%`);
+  box.querySelector(".compare-handle")?.setAttribute("aria-valuenow", String(Math.round(at)));
+}
+
+function initCompare(box) {
+  const handle = box.querySelector(".compare-handle");
+  if (!handle) return;
+  let pointer = null;
+  let grab = 0;
+  const at = (x) => {
+    const r = box.getBoundingClientRect();
+    return ((x - grab - r.left) / r.width) * 100;
+  };
+  handle.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    event.preventDefault();
+    handle.focus({ preventScroll: true });
+    // Where on the handle it was taken, so the divider does not jump to the pointer.
+    const r = handle.getBoundingClientRect();
+    grab = event.clientX - (r.left + r.width / 2);
+    pointer = event.pointerId;
+    handle.setPointerCapture(pointer);
+  });
+  handle.addEventListener("pointermove", (event) => {
+    event.stopPropagation();
+    if (event.pointerId === pointer) setCompare(box, at(event.clientX), false);
+  });
+  const release = (event) => {
+    event.stopPropagation();
+    if (event.pointerId === pointer) pointer = null;
+  };
+  handle.addEventListener("pointerup", release);
+  handle.addEventListener("pointercancel", release);
+  handle.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  handle.addEventListener("keydown", (event) => {
+    const now = parseFloat(box.style.getPropertyValue("--compare")) || Number(handle.getAttribute("aria-valuenow"));
+    const next = {
+      ArrowLeft: now - COMPARE_STEP,
+      ArrowDown: now - COMPARE_STEP,
+      ArrowRight: now + COMPARE_STEP,
+      ArrowUp: now + COMPARE_STEP,
+      Home: 0,
+      End: 100,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setCompare(box, next, true);
+  });
+}
+
+document.querySelectorAll(".slide[data-compare] .placeholder").forEach(initCompare);
+
 // Lightbox: a modal <dialog>, so Esc and the inert page come with it. Every way
 // out goes through its close event. The slide's whole box is cloned; a real
 // image takes its data-full file, or else the largest of its srcset, and a
@@ -801,8 +868,9 @@ function capToFile(box, media, src) {
 }
 
 function preloadLightbox(index) {
-  const image = lightboxSlides[index]?.querySelector(".placeholder img");
-  if (image) new Image().src = lightboxSource(image);
+  lightboxSlides[index]?.querySelectorAll(".placeholder img").forEach((image) => {
+    new Image().src = lightboxSource(image);
+  });
 }
 
 // direction is the step that led here: the old image fades out that way while
@@ -813,17 +881,23 @@ function showLightboxSlide(index, direction = 0) {
   const box = slide.querySelector(".placeholder").cloneNode(true);
   const media = box.querySelector("img, video");
   lightboxFigure.style.removeProperty("max-width");
-  if (media) {
-    const src = lightboxSource(media);
-    if (src) media.setAttribute("src", src);
-    media.removeAttribute("srcset");
-    media.removeAttribute("loading");
-    if (media.tagName === "VIDEO") {
-      media.muted = true;
-      media.loop = true;
-      media.autoplay = true;
-      media.playsInline = true;
+  // A compare slide has two images, the dark and the light: both go large.
+  box.querySelectorAll("img, video").forEach((item) => {
+    const src = lightboxSource(item);
+    if (src) item.setAttribute("src", src);
+    item.removeAttribute("srcset");
+    item.removeAttribute("loading");
+    if (item.tagName === "VIDEO") {
+      item.muted = true;
+      item.loop = true;
+      item.autoplay = true;
+      item.playsInline = true;
     }
+  });
+  const handle = box.querySelector(".compare-handle");
+  if (handle) {
+    handle.tabIndex = 0;
+    initCompare(box);
   }
 
   lightboxMedia.querySelectorAll(".is-leaving").forEach((el) => el.remove());
@@ -868,7 +942,7 @@ function stepLightbox(step) {
 // thing, anywhere else closes.
 function lightboxZone(x, y) {
   const hit = document.elementFromPoint(x, y);
-  if (!hit || hit.closest(".lightbox-button")) return null;
+  if (!hit || hit.closest(".lightbox-button, .compare-handle")) return null;
   const box = lightboxMedia.getBoundingClientRect();
   if (x < box.left || x > box.right || y < box.top || y > box.bottom) return "close";
   if (!fineHover.matches) return null;
@@ -968,7 +1042,9 @@ document.addEventListener("keydown", (event) => {
   if (!lightbox?.open) return;
   if (event.key === "Tab") {
     event.preventDefault();
-    const buttons = [lightboxClose, lightboxPrev, lightboxNext].filter((button) => !button.hidden);
+    // A compare slide's handle is one more stop.
+    const handle = lightboxMedia.firstElementChild?.querySelector(".compare-handle");
+    const buttons = [lightboxClose, lightboxPrev, lightboxNext, handle].filter((button) => button && !button.hidden);
     const at = buttons.indexOf(document.activeElement);
     const step = event.shiftKey ? -1 : 1;
     buttons[at < 0 ? 0 : (at + step + buttons.length) % buttons.length].focus();
@@ -1477,6 +1553,10 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     });
     slides.forEach((slide, index) => {
       slide.tabIndex = index === current ? 0 : -1;
+      // A compare handle is a stop only on the slide in place, after the slide.
+      slide.querySelectorAll(".compare-handle").forEach((handle) => {
+        handle.tabIndex = slide.tabIndex;
+      });
     });
   }
 
@@ -1625,7 +1705,9 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   function refreshCursor() {
     if (pointerX === null || !fineHover.matches) return;
     // The round cursor belongs to the picture, not to the caption under it.
-    const over = document.elementFromPoint(pointerX, pointerY)?.closest(".placeholder")?.closest(".slide");
+    // Over a compare handle the native cursor says it can be dragged (POR-54).
+    const hit = document.elementFromPoint(pointerX, pointerY);
+    const over = hit?.closest(".compare-handle") ? null : hit?.closest(".placeholder")?.closest(".slide");
     const slide = slides.includes(over) && !(dragging && moved) ? over : null;
     scroller.classList.toggle("has-cursor-label", !!slide);
     if (slide) showCursorLabel(CURSOR_TEXT[slideZone(slide).replace("step-", "")], pointerX, pointerY);

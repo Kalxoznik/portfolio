@@ -861,8 +861,8 @@ try {
     await caseHeadChecks(width);
   }
 
-  // Every carousel slide is one size (POR-42, widened to 5:3 in POR-51): 1127×675 at
-  // 1920, the same aspect at every narrower width, min(1127, 86vw) below 1081.
+  // Every carousel slide is one size (POR-42; 16:9 since POR-54): 1200×675 at
+  // 1920, the same aspect at every narrower width, min(1200, 86vw) below 1081.
   for (const width of [1920, 1400, 1081, 1080, 721, 720, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -872,15 +872,15 @@ try {
         return [r.width, r.height];
       })
     );
-    const expectedW = width <= 1080 ? Math.min(1127, width * 0.86) : 1127;
-    const expectedH = (expectedW * 675) / 1127;
-    // Creative Space: five screens (one of them a video) and the demo slide; three in the other case.
-    flag(`slides: ${sizes.length} found @${width}`, "9", sizes.length, sizes.length === 9);
+    const expectedW = width <= 1080 ? Math.min(1200, width * 0.86) : 1200;
+    const expectedH = (expectedW * 9) / 16;
+    // Creative Space: the video and three dark/light compare slides, no demo slide; three in the other case.
+    flag(`slides: ${sizes.length} found @${width}`, "7", sizes.length, sizes.length === 7);
     const allW = sizes.every(([w]) => Math.abs(w - expectedW) <= TOLERANCE);
     const allH = sizes.every(([, h]) => Math.abs(h - expectedH) <= TOLERANCE);
     flag(`slides all ${fmt(expectedW)} wide @${width}`, fmt(expectedW), [...new Set(sizes.map(([w]) => fmt(w)))].join(","), allW);
     flag(`slides all ${fmt(expectedH)} high @${width}`, fmt(expectedH), [...new Set(sizes.map(([, h]) => fmt(h)))].join(","), allH);
-    if (width === 1920) flag("slides 1127×675 @1920", "1127×675", `${fmt(sizes[0]?.[0])}×${fmt(sizes[0]?.[1])}`, allW && allH && Math.abs(expectedH - 675) <= TOLERANCE);
+    if (width === 1920) flag("slides 1200×675 @1920", "1200×675", `${fmt(sizes[0]?.[0])}×${fmt(sizes[0]?.[1])}`, allW && allH && Math.abs(expectedH - 675) <= TOLERANCE);
     const over = await page.evaluate(overflowX);
     flag(`no horizontal scroll with slides @${width}`, "0", over, over <= 0);
   }
@@ -1153,11 +1153,209 @@ try {
       };
     });
 
+  // Dark / light compare slides (POR-54): slides 1–3 of Creative Space. The
+  // divider starts at 50%; the handle drags by mouse and touch without moving
+  // the carousel or opening anything, and takes ←/→ (5%), Home, End. A click
+  // on the picture away from the handle opens the lightbox, with the slider in
+  // it. The video slide (0) shows whole in its 16:9 box.
+  const compareState = (p, i, inLightbox = false) =>
+    p.evaluate(({ i, inLightbox }) => {
+      const box = inLightbox
+        ? document.querySelector(".lightbox-media > .placeholder")
+        : document.querySelector(".carousel").querySelectorAll(".slide")[i].querySelector(".placeholder");
+      const b = box.getBoundingClientRect();
+      const handle = box.querySelector(".compare-handle");
+      const h = handle.getBoundingClientRect();
+      const light = box.querySelector(".compare-light");
+      const labels = [...box.querySelectorAll(".compare-label")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { text: el.textContent, left: r.left, right: r.right, top: r.top, transform: getComputedStyle(el).textTransform };
+      });
+      const clip = /inset\(\S+ \S+ \S+ ([\d.]+)%\)/.exec(getComputedStyle(light).clipPath);
+      const cs = getComputedStyle(box.querySelector(".compare-divider"));
+      return {
+        box: { left: b.left, top: b.top, width: b.width, height: b.height },
+        handle: { x: h.left + h.width / 2, y: h.top + h.height / 2, width: h.width },
+        role: handle.getAttribute("role"),
+        name: handle.getAttribute("aria-label"),
+        value: Number(handle.getAttribute("aria-valuenow")),
+        range: `${handle.getAttribute("aria-valuemin")}–${handle.getAttribute("aria-valuemax")}`,
+        tabIndex: handle.tabIndex,
+        divider: box.querySelector(".compare-divider").getBoundingClientRect().left,
+        clip: clip ? Number(clip[1]) : null,
+        images: [...box.querySelectorAll("img")].map((img) => img.getAttribute("src")),
+        labels,
+        transition: `${cs.transitionProperty} ${cs.transitionDuration}`,
+        scrollLeft: document.querySelector(".carousel").scrollLeft,
+      };
+    }, { i, inLightbox });
+  const showSlide = async (p, i) => {
+    await p.evaluate((i) => document.querySelectorAll(".carousel-dots")[0].children[i].click(), i);
+    await settle(p);
+  };
+  for (const [theme, width, height] of [["dark", 1920, 1080], ["light", 1920, 1080], ["dark", 375, 812], ["light", 375, 812]]) {
+    const tag = `${theme} @${width}`;
+    const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
+    const shown = await p.evaluate(() => {
+      const c = document.querySelector(".carousel");
+      const video = c.querySelector(".slide[data-video] video");
+      return {
+        compare: c.querySelectorAll(".slide[data-compare]").length,
+        order: [...c.querySelectorAll(".slide")].map((s) => (s.hasAttribute("data-video") ? "video" : s.hasAttribute("data-compare") ? "compare" : "image")).join(","),
+        videoFit: getComputedStyle(video).objectFit,
+        videoBg: getComputedStyle(video.parentElement).backgroundColor,
+        placeholderBg: getComputedStyle(document.querySelector(".case:not(#creative-space) .placeholder")).backgroundColor,
+      };
+    });
+    flag(`compare ${tag}: video, then three compare slides`, "video,compare,compare,compare", shown.order, shown.order === "video,compare,compare,compare");
+    flag(`compare ${tag}: video fits whole on the box colour`, `contain ${shown.placeholderBg}`, `${shown.videoFit} ${shown.videoBg}`, shown.videoFit === "contain" && shown.videoBg === shown.placeholderBg);
+
+    await showSlide(p, 1);
+    let s = await compareState(p, 1);
+    flag(`compare ${tag}: handle is a slider`, "slider, Dark / light theme, 0–100", `${s.role}, ${s.name}, ${s.range}`, s.role === "slider" && s.name === "Dark / light theme" && s.range === "0–100");
+    flag(`compare ${tag}: starts at 50%`, "50, divider mid-box", `${s.value}, ${fmt(s.divider - s.box.left)} of ${fmt(s.box.width)}`, s.value === 50 && Math.abs(s.divider - (s.box.left + s.box.width / 2)) <= 1);
+    flag(`compare ${tag}: light screen shows right of the divider`, "clip 50%", `clip ${s.clip}%`, s.clip !== null && Math.abs(s.clip - 50) < 0.5);
+    flag(`compare ${tag}: handle on the divider, mid-height`, `${fmt(s.box.left + s.box.width / 2)}, ${fmt(s.box.top + s.box.height / 2)}`, `${fmt(s.handle.x)}, ${fmt(s.handle.y)}`, Math.abs(s.handle.x - (s.box.left + s.box.width / 2)) <= 1 && Math.abs(s.handle.y - (s.box.top + s.box.height / 2)) <= 1);
+    const [dark, light] = s.labels;
+    const labelsOk = dark?.text === "Dark" && light?.text === "Light" && dark.transform === "uppercase" && dark.left >= s.box.left && dark.left < s.box.left + 40 && light.right <= s.box.left + s.box.width && light.right > s.box.left + s.box.width - 40;
+    flag(`compare ${tag}: DARK left, LIGHT right, inside the box`, "Dark left, Light right", `${dark?.text} ${fmt(dark?.left - s.box.left)}, ${light?.text} ${fmt(s.box.left + s.box.width - light?.right)}`, labelsOk);
+    flag(`compare ${tag}: dark and light 1x files`, "03-dark.webp, 03-light.webp", s.images.map((src) => src.split("/").pop()).join(", "), /03-dark\.webp$/.test(s.images[0]) && /03-light\.webp$/.test(s.images[1]));
+    const tabs = await p.evaluate(() => [...document.querySelectorAll(".carousel")[0].querySelectorAll(".compare-handle")].map((h) => h.tabIndex).join(","));
+    flag(`compare ${tag}: only the slide in place has a handle tab stop`, "0,-1,-1", tabs, tabs === "0,-1,-1");
+
+    // Mouse drag on the handle: the divider follows, the carousel stays.
+    const dot = await activeDot(p);
+    await p.mouse.move(s.handle.x, s.handle.y);
+    await settle(p);
+    const cursor = await p.evaluate(() => ({
+      pill: document.querySelector(".cursor-label").classList.contains("is-visible"),
+      native: getComputedStyle(document.querySelector(".carousel .compare-handle")).cursor,
+    }));
+    if (width === 1920) flag(`compare ${tag}: over the handle no pill, ew-resize`, "no pill, ew-resize", `${cursor.pill ? "pill" : "no pill"}, ${cursor.native}`, !cursor.pill && cursor.native === "ew-resize");
+    await p.mouse.down();
+    await p.mouse.move(s.handle.x - s.box.width * 0.3, s.handle.y, { steps: 6 });
+    await p.mouse.up();
+    await settle(p);
+    let after = await compareState(p, 1);
+    let lb = await lightboxState(p);
+    flag(`compare ${tag}: mouse drag moves the divider`, "20", after.value, Math.abs(after.value - 20) <= 1);
+    flag(`compare ${tag}: divider and cut move together`, fmt(after.box.left + after.box.width * after.value / 100), `${fmt(after.divider)}, clip ${fmt(after.clip)}%`, Math.abs(after.divider - (after.box.left + after.box.width * after.clip / 100)) <= 1 && Math.abs(after.clip - after.value) <= 0.5);
+    flag(`compare ${tag}: mouse drag leaves the carousel`, `${fmt(s.scrollLeft)}, dot ${dot}`, `${fmt(after.scrollLeft)}, dot ${await activeDot(p)}`, Math.abs(after.scrollLeft - s.scrollLeft) < 1 && (await activeDot(p)) === dot);
+    flag(`compare ${tag}: mouse drag opens nothing`, "closed", lb.open ? "open" : "closed", !lb.open);
+    // Past the edge it stops at 0.
+    await p.mouse.move(after.handle.x, after.handle.y);
+    await p.mouse.down();
+    await p.mouse.move(after.box.left - 200, after.handle.y, { steps: 4 });
+    await p.mouse.up();
+    await settle(p);
+    after = await compareState(p, 1);
+    flag(`compare ${tag}: drag past the edge stops at 0`, "0", after.value, after.value === 0);
+
+    // Keyboard on the handle: 5% steps, Home, End; the carousel stays.
+    await p.evaluate(() => document.querySelector(".carousel").querySelectorAll(".compare-handle")[0].focus());
+    const keys = [];
+    for (const key of ["End", "ArrowLeft", "ArrowLeft", "Home", "ArrowRight"]) {
+      await p.keyboard.press(key);
+      keys.push((await compareState(p, 1)).value);
+    }
+    await settle(p);
+    lb = await lightboxState(p);
+    flag(`compare ${tag}: End, ←, ←, Home, →`, "100,95,90,0,5", keys.join(","), keys.join(",") === "100,95,90,0,5");
+    flag(`compare ${tag}: keys leave the carousel and the lightbox`, `dot ${dot}, closed`, `dot ${await activeDot(p)}, ${lb.open ? "open" : "closed"}`, (await activeDot(p)) === dot && !lb.open);
+    after = await compareState(p, 1);
+    flag(`compare ${tag}: reduced motion, no easing on the divider`, "no left transition", after.transition, !/\bleft\b/.test(after.transition) || /^left 0s/.test(after.transition));
+
+    // A click on the picture away from the handle opens the lightbox, slider and all.
+    await p.keyboard.press("End");
+    await p.keyboard.press("ArrowLeft");
+    await p.keyboard.press("ArrowLeft");
+    s = await compareState(p, 1);
+    await p.mouse.click(s.box.left + s.box.width * 0.4, s.box.top + s.box.height * 0.3);
+    await settle(p);
+    lb = await lightboxState(p);
+    flag(`compare ${tag}: click on the picture opens the lightbox`, "open The board", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "The board");
+    if (lb.open) {
+      let big = await compareState(p, 0, true);
+      flag(`compare lightbox ${tag}: the slider, at the slide's 90%`, "slider 90", `${big.role} ${big.value}`, big.role === "slider" && big.value === 90);
+      flag(`compare lightbox ${tag}: both screens at full size`, "03-dark@full, 03-light@full", big.images.map((src) => src.split("/").pop()).join(", "), /03-dark@full\.webp$/.test(big.images[0]) && /03-light@full\.webp$/.test(big.images[1]));
+      flag(`compare lightbox ${tag}: larger than the slide`, `> ${fmt(s.box.width)}`, fmt(big.box.width), big.box.width > s.box.width);
+      const counter = lb.counter;
+      await p.mouse.move(big.handle.x, big.handle.y);
+      await p.mouse.down();
+      await p.mouse.move(big.handle.x - big.box.width * 0.4, big.handle.y, { steps: 6 });
+      await p.mouse.up();
+      await settle(p);
+      big = await compareState(p, 0, true);
+      lb = await lightboxState(p);
+      flag(`compare lightbox ${tag}: mouse drag moves its divider`, "50", big.value, Math.abs(big.value - 50) <= 1);
+      flag(`compare lightbox ${tag}: drag neither steps nor closes`, `open ${counter}`, `${lb.open ? "open" : "closed"} ${lb.counter}`, lb.open && lb.counter === counter);
+      await p.evaluate(() => document.querySelector(".lightbox-media .compare-handle").focus());
+      await p.keyboard.press("ArrowRight");
+      big = await compareState(p, 0, true);
+      lb = await lightboxState(p);
+      flag(`compare lightbox ${tag}: → moves the handle, not the slide`, `55, ${counter}`, `${big.value}, ${lb.counter}`, Math.abs(big.value - 55) <= 1 && lb.counter === counter);
+      await p.keyboard.press("Escape");
+      await settle(p);
+    }
+    const over = await p.evaluate(overflowX);
+    flag(`compare ${tag}: no horizontal scroll`, "0", over, over <= 0);
+    await p.context().close();
+  }
+
+  // Touch: the handle drags, and the carousel does not move; a swipe on the
+  // picture away from the handle still scrolls the carousel.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    const p = await ctx.newPage();
+    await p.goto(url, { waitUntil: "load" });
+    await p.evaluate(async () => {
+      await document.fonts.ready;
+      const top = document.querySelector(".carousel").getBoundingClientRect().top + scrollY;
+      window.scrollTo({ top: top - 160, behavior: "instant" });
+    });
+    await settle(p);
+    await showSlide(p, 1);
+    const cdp = await ctx.newCDPSession(p);
+    const swipe = async (x0, y, x1) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
+      for (let k = 1; k <= 6; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + ((x1 - x0) * k) / 6, y }] });
+      // Read before the release: a short swipe snaps back to the same slide.
+      const held = await p.evaluate(() => document.querySelector(".carousel").scrollLeft);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await settle(p);
+      return held;
+    };
+    const s = await compareState(p, 1);
+    const during = await swipe(s.handle.x, s.handle.y, s.handle.x + s.box.width * 0.3);
+    const after = await compareState(p, 1);
+    const lb = await lightboxState(p);
+    flag("compare touch @375: drag on the handle moves the divider", "80", after.value, Math.abs(after.value - 80) <= 1);
+    flag("compare touch @375: the carousel stays, during and after", fmt(s.scrollLeft), `${fmt(during)}, ${fmt(after.scrollLeft)}`, Math.abs(during - s.scrollLeft) < 1 && Math.abs(after.scrollLeft - s.scrollLeft) < 1);
+    flag("compare touch @375: nothing opens", "closed", lb.open ? "open" : "closed", !lb.open);
+    const held = await swipe(s.box.left + s.box.width * 0.2, s.box.top + s.box.height * 0.2, s.box.left + s.box.width * 0.2 - 150);
+    flag("compare touch @375: a swipe on the picture scrolls the carousel", `> ${fmt(s.scrollLeft + 100)}`, fmt(held), held > s.scrollLeft + 100);
+    await ctx.close();
+  }
+
+  // Motion on: a key step glides the divider.
+  {
+    const p = await openCarouselPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: "no-preference" });
+    await p.evaluate(() => document.querySelector(".carousel").querySelectorAll(".compare-handle")[0].focus({ preventScroll: true }));
+    await p.keyboard.press("ArrowRight");
+    const s = await compareState(p, 1);
+    flag("compare motion on: a key step eases the divider", "left 0.2s", s.transition, /\bleft\b/.test(s.transition) && /0\.2s/.test(s.transition));
+    await p.context().close();
+  }
+
   for (const [theme, width, height] of [["dark", 1920, 1080], ["light", 1920, 1080], ["dark", 375, 812], ["light", 375, 812]]) {
     const tag = `${theme} @${width}`;
     const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce" });
     const logs = [];
     p.on("console", (m) => logs.push(m.text()));
+    // A step that cannot be taken (a button that never shows) fails its row
+    // instead of stopping the whole check.
+    p.setDefaultTimeout(5000);
+    try {
     if (theme === "light") await p.evaluate(() => document.querySelector(".theme-toggle").click());
     const accent = theme === "dark" ? "rgb(255, 175, 46)" : "rgb(255, 138, 0)";
     flag(`carousel ${tag}: theme`, theme, await p.evaluate(() => document.documentElement.dataset.theme), (await p.evaluate(() => document.documentElement.dataset.theme)) === theme);
@@ -1431,6 +1629,9 @@ try {
     await settle(p);
     const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     flag(`carousel ${tag}: no horizontal scroll`, "0", over, over <= 0);
+    } catch (error) {
+      flag(`carousel ${tag}: rows ran to the end`, "ran", error.message.split("\n")[0], false);
+    }
     await p.context().close();
   }
 
@@ -1465,17 +1666,24 @@ try {
     await p.waitForTimeout(600);
     const landed = await labelState(p);
     num("motion on: pill lands on the pointer", 800, landed.x, 0.5);
+    // Slide 1's resting place: its start, less the quarter of the slide before
+    // (scroll-margin-left, POR-52), 977 at 1920 with 1200px slides (POR-54).
+    const rest = await p.evaluate(() => {
+      const c = document.querySelector(".carousel");
+      const slide = c.querySelectorAll(".slide")[1];
+      return slide.offsetLeft - c.offsetLeft - parseFloat(getComputedStyle(c).paddingLeft) - parseFloat(getComputedStyle(slide).scrollMarginLeft);
+    });
     const at = await slidePoint(p, 1);
     await p.mouse.click(at.x, at.y);
     const mid = await p.evaluate(() => {
       const c = document.querySelector(".carousel");
       return new Promise((r) => requestAnimationFrame(() => r(c.scrollLeft)));
     });
-    flag("motion on: the step scrolls smoothly", "< 973", fmt(mid), mid < 972);
+    flag("motion on: the step scrolls smoothly", `< ${fmt(rest - 4)}`, fmt(mid), mid < rest - 4);
     await p.waitForTimeout(1200);
     flag("motion on: the step ends one dot on", 1, await activeDot(p), (await activeDot(p)) === 1);
     const left = await p.evaluate(() => document.querySelector(".carousel").scrollLeft);
-    num("motion on: the step snaps to the next slide", 1147, left, 1);
+    num("motion on: the step snaps to the next slide", rest, left, 1);
 
     // Inside the lightbox a step crossfades over ~250ms (POR-47).
     await p.evaluate(() => document.querySelectorAll(".carousel-dots")[0].children[0].click());
@@ -1495,10 +1703,11 @@ try {
       opacity: getComputedStyle(document.querySelector(".lightbox-media > .placeholder")).opacity,
       eyebrow: document.querySelector(".lightbox-caption .eyebrow").textContent,
     }));
-    flag("motion on: crossfade done by 400ms", "1 box, 1, Screen 02", `${faded.boxes} box, ${faded.opacity}, ${faded.eyebrow}`, faded.boxes === 1 && faded.opacity === "1" && faded.eyebrow === "Screen 02");
-    const hovers = await p.evaluate(() => [".lightbox-close", ".lightbox-next", ".demo-exit", ".demo-play", ".demo-trigger"]
+    flag("motion on: crossfade done by 400ms", "1 box, 1, The board", `${faded.boxes} box, ${faded.opacity}, ${faded.eyebrow}`, faded.boxes === 1 && faded.opacity === "1" && faded.eyebrow === "The board");
+    // The demo slide's button is parked with the demo (POR-54); the bar's buttons stay.
+    const hovers = await p.evaluate(() => [".lightbox-close", ".lightbox-next", ".demo-exit", ".demo-play"]
       .map((sel) => `${sel.slice(1)} ${getComputedStyle(document.querySelector(sel)).transitionDuration.split(",")[0]}`).join(", "));
-    const want = "lightbox-close 0.15s, lightbox-next 0.15s, demo-exit 0.15s, demo-play 0.15s, demo-trigger 0.15s";
+    const want = "lightbox-close 0.15s, lightbox-next 0.15s, demo-exit 0.15s, demo-play 0.15s";
     flag("motion on: new controls fade their colour in 150ms", want, hovers, hovers === want);
     await p.context().close();
 
@@ -1634,10 +1843,12 @@ try {
     await settle(p);
     flag("touch @375: tap on the partial slide moves the dot", 1, await activeDot(p), (await activeDot(p)) === 1);
     flag("touch @375: no pill", "hidden", (await labelState(p)).visible ? "visible" : "hidden", !(await labelState(p)).visible);
-    // Screen 02 is a video (POR-49): a tap plays it (reduced motion kept it still),
-    // a second tap pauses it, and it stays in the carousel.
-    const b = await slidePoint(p, 1);
-    const videoPaused = () => p.evaluate(() => document.querySelectorAll(".carousel .slide")[1].querySelector("video")?.paused);
+    // The first slide is the video (POR-49, first since POR-51): a tap plays it
+    // (reduced motion kept it still), a second tap pauses it, and it stays in the carousel.
+    await p.evaluate(() => document.querySelectorAll(".carousel-dots")[0].children[0].click());
+    await settle(p);
+    const b = await slidePoint(p, 0);
+    const videoPaused = () => p.evaluate(() => document.querySelectorAll(".carousel .slide")[0].querySelector("video")?.paused);
     await p.touchscreen.tap(b.x, b.y);
     await settle(p);
     const played = await videoPaused();
@@ -1645,11 +1856,11 @@ try {
     await settle(p);
     const paused = await videoPaused();
     flag("touch @375: tap on the video slide plays it, a second tap pauses", "playing, paused", `${played ? "paused" : "playing"}, ${paused ? "paused" : "playing"}`, played === false && paused === true);
-    await p.evaluate(() => document.querySelectorAll(".carousel .slide")[1].focus({ preventScroll: true }));
+    await p.evaluate(() => document.querySelectorAll(".carousel .slide")[0].focus({ preventScroll: true }));
     await p.keyboard.press("Enter");
     await settle(p);
     const lb = await lightboxState(p);
-    flag("touch @375: Enter on the video slide opens it large", "open Screen 02", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Screen 02");
+    flag("touch @375: Enter on the video slide opens it large", "open Recorded live", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "Recorded live");
 
     // A real swipe across the image (POR-47); Playwright's touchscreen only taps.
     const cdp = await p.context().newCDPSession(p);
@@ -1664,11 +1875,11 @@ try {
     };
     await swipe(300, 80);
     let swiped = await lightboxState(p);
-    flag("touch @375: swipe left shows the next slide", "open Screen 03, 3 / 5, dot 2", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}, dot ${await activeDot(p)}`, swiped.open && swiped.eyebrow === "Screen 03" && swiped.counter === "3 / 5" && (await activeDot(p)) === 2);
+    flag("touch @375: swipe left shows the next slide", "open The board, 2 / 4, dot 1", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}, dot ${await activeDot(p)}`, swiped.open && swiped.eyebrow === "The board" && swiped.counter === "2 / 4" && (await activeDot(p)) === 1);
     flag("touch @375: next button still there mid-way", "shown", swiped.next ? "shown" : "hidden", swiped.next);
     await swipe(80, 300);
     swiped = await lightboxState(p);
-    flag("touch @375: swipe right steps back, stays open", "open Screen 02, 2 / 5", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}`, swiped.open && swiped.eyebrow === "Screen 02" && swiped.counter === "2 / 5");
+    flag("touch @375: swipe right steps back, stays open", "open Recorded live, 1 / 4", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}`, swiped.open && swiped.eyebrow === "Recorded live" && swiped.counter === "1 / 4");
     const imgMid = await p.evaluate(() => {
       const r = document.querySelector(".lightbox-media").getBoundingClientRect();
       return { x: r.left + r.width * 0.75, y: r.top + r.height / 2 };
@@ -1676,341 +1887,34 @@ try {
     await p.touchscreen.tap(imgMid.x, imgMid.y);
     await settle(p);
     swiped = await lightboxState(p);
-    flag("touch @375: a tap on the image keeps it open", "open Screen 02", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}`, swiped.open && swiped.eyebrow === "Screen 02");
+    flag("touch @375: a tap on the image keeps it open", "open Recorded live", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}`, swiped.open && swiped.eyebrow === "Recorded live");
     await p.keyboard.press("Escape");
     await settle(p);
-    flag("touch @375: closes on the slide reached", "dot 1", `dot ${await activeDot(p)}`, (await activeDot(p)) === 1);
+    flag("touch @375: closes on the slide reached", "dot 0", `dot ${await activeDot(p)}`, (await activeDot(p)) === 0);
     await p.context().close();
   }
 
-  // Demo mode (POR-46): the site in a 375 column from 1200, the panel beside it
-  // or, narrower, over the whole window.
-  const demoState = (p) =>
-    p.evaluate(() => {
-      const box = (sel) => {
-        const r = document.querySelector(sel).getBoundingClientRect();
-        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
-      };
-      const column = document.querySelector(".demo-column");
-      const active = document.activeElement;
-      return {
-        open: !document.querySelector(".demo").hidden,
-        column: box(".demo-column"),
-        columnShown: getComputedStyle(column).display !== "none",
-        columnSrc: column.contentWindow.location.href,
-        frameSrc: document.querySelector(".demo-frame").contentWindow.location.href,
-        panel: box(".demo-panel"),
-        bar: box(".demo-bar"),
-        pill: box(".demo-pill"),
-        pillText: document.querySelector(".demo-pill").textContent,
-        play: box(".demo-play"),
-        exit: box(".demo-exit"),
-        dialog: `${document.querySelector(".demo-panel").getAttribute("role")} ${document.querySelector(".demo-panel").getAttribute("aria-modal")}`,
-        exitLabel: document.querySelector(".demo-exit").getAttribute("aria-label"),
-        hash: location.hash,
-        scrollY,
-        rootOverflow: getComputedStyle(document.documentElement).overflow,
-        mainInert: document.querySelector("main").inert,
-        focusInPanel: document.querySelector(".demo-panel").contains(active),
-        focusTrigger: active?.classList.contains("demo-trigger") ?? false,
-        overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        panelBg: getComputedStyle(document.querySelector(".demo-panel")).backgroundColor,
-        pageBg: getComputedStyle(document.body).backgroundColor,
-      };
-    });
-  const frameReady = (p, sel, search) =>
-    p.waitForFunction(({ sel, search }) => {
-      const w = document.querySelector(sel).contentWindow;
-      try {
-        return w.location.href.includes(search) && w.document.readyState === "complete";
-      } catch {
-        return false;
-      }
-    }, { sel, search }, { polling: 50, timeout: 10000 });
-  // Closing may go through history.back(), which lands a task later.
-  const demoClosed = async (p) => {
-    await p.waitForFunction(() => document.querySelector(".demo").hidden, null, { timeout: 3000 }).catch(() => {});
-    await settle(p);
-  };
-  const openFromButton = async (p) => {
-    await p.evaluate(() => document.querySelector(".demo-trigger").focus({ preventScroll: true }));
-    await p.keyboard.press("Enter");
-    await settle(p);
-  };
-
+  // Demo mode is hidden (POR-54): no case has data-demo, the carousel has no
+  // demo slide, and #demo=creative-space opens nothing. Its code and the
+  // demo folder stay. The rows that drove demo mode (POR-46) left with it; they
+  // are in git history before POR-54, for when the demo comes back.
   {
     const p = await openCarouselPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: "reduce" });
-    const opt = await p.evaluate(() => ({
-      withDemo: [...document.querySelectorAll(".case[data-demo]")].map((c) => c.dataset.case).join(","),
-      trigger: document.querySelectorAll(".case[data-demo] .demo-trigger").length,
-      triggerText: document.querySelector(".case[data-demo] .demo-trigger")?.textContent,
-      lastSlide: document.querySelector(".case[data-demo] .slide:last-child")?.hasAttribute("data-demo"),
-      sameSize: (() => {
-        const s = [...document.querySelectorAll(".case[data-demo] .placeholder")].map((el) => `${el.offsetWidth}x${el.offsetHeight}`);
-        return new Set(s).size === 1 ? s[0] : s.join(" ");
-      })(),
-      others: document.querySelectorAll(".case:not([data-demo]) .demo-trigger, .case:not([data-demo]) .slide[data-demo]").length,
+    const off = await p.evaluate(async () => ({
+      cases: document.querySelectorAll(".case[data-demo]").length,
+      slides: document.querySelectorAll(".slide[data-demo], .carousel .demo-trigger").length,
+      shell: !!document.querySelector(".demo"),
+      folder: (await fetch("assets/demo/creative-space/index.html")).status,
     }));
-    flag("demo: only Creative Space has data-demo", "creative-space", opt.withDemo, opt.withDemo === "creative-space");
-    flag("demo: its last slide is the demo slide, with the button", "true, 1, Try the demo", `${opt.lastSlide}, ${opt.trigger}, ${opt.triggerText}`, opt.lastSlide && opt.trigger === 1 && opt.triggerText === "Try the demo");
-    flag("demo: the demo slide is the size of the others", "1127x675", opt.sameSize, opt.sameSize === "1127x675");
-    flag("demo: cases without data-demo show nothing new", 0, opt.others, opt.others === 0);
-    await p.context().close();
-  }
-
-  for (const theme of ["dark", "light"]) {
-    const tag = `${theme} @1920`;
-    const p = await openCarouselPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: "reduce", colorScheme: theme });
-    const messages = [];
-    await p.exposeFunction("__demoMessage", (m) => messages.push(m));
-    await p.evaluate(() => window.addEventListener("message", (e) => window.__demoMessage(JSON.stringify(e.data))));
-    const scrollBefore = await p.evaluate(() => scrollY);
-    await openFromButton(p);
-    let s = await demoState(p);
-    flag(`demo ${tag}: the button opens it`, "open #demo=creative-space", `${s.open ? "open" : "closed"} ${s.hash}`, s.open && s.hash === "#demo=creative-space");
-    num(`demo ${tag}: column left`, 0, s.column.left, 0.5);
-    num(`demo ${tag}: column width 375`, 375, s.column.width, 0.5);
-    num(`demo ${tag}: column full height`, 1080, s.column.height, 0.5);
-    num(`demo ${tag}: panel starts at the column`, 375, s.panel.left, 0.5);
-    num(`demo ${tag}: panel fills the rest`, 1920, s.panel.right, 0.5);
-    num(`demo ${tag}: panel full height`, 1080, s.panel.height, 0.5);
-    num(`demo ${tag}: top bar 50px`, 50, s.bar.height, 0.5);
-    flag(`demo ${tag}: pill text`, "Demo version — some features are limited", s.pillText, s.pillText === "Demo version — some features are limited");
-    num(`demo ${tag}: pill 784 wide`, 784, s.pill.width, 0.5);
-    num(`demo ${tag}: pill centred in the panel`, (375 + 1920) / 2, s.pill.left + s.pill.width / 2, 1);
-    flag(`demo ${tag}: play right of the pill, exit at the left`, "pill < play, exit < pill", `${fmt(s.pill.right)} < ${fmt(s.play.left)}, ${fmt(s.exit.right)} < ${fmt(s.pill.left)}`, s.play.left > s.pill.right && s.exit.right < s.pill.left && s.exit.left < s.panel.left + 20);
-    flag(`demo ${tag}: a modal dialog, exit labelled`, "dialog true, Close demo", `${s.dialog}, ${s.exitLabel}`, s.dialog === "dialog true" && s.exitLabel === "Close demo");
-    flag(`demo ${tag}: focus moves into the panel`, "inside", s.focusInPanel ? "inside" : "outside", s.focusInPanel);
-    flag(`demo ${tag}: page scroll locked, page inert`, "hidden, inert", `${s.rootOverflow}, ${s.mainInert ? "inert" : "live"}`, s.rootOverflow === "hidden" && s.mainInert);
-    flag(`demo ${tag}: panel in the theme's background`, s.pageBg, s.panelBg, s.panelBg === s.pageBg);
-    flag(`demo ${tag}: no horizontal scroll`, "0", s.overflowX, s.overflowX <= 0);
-
-    await frameReady(p, ".demo-column", "embed=column");
-    await frameReady(p, ".demo-frame", "/demo/creative-space/");
-    s = await demoState(p);
-    flag(`demo ${tag}: column is the site, embedded, on the case`, "index.html?embed=column#creative-space", s.columnSrc, /index\.html\?embed=column#creative-space$/.test(s.columnSrc || ""));
-    flag(`demo ${tag}: demo src from data-demo`, "demo/creative-space/", s.frameSrc, /\/demo\/creative-space\/$/.test(s.frameSrc || ""));
-    const inner = await p.evaluate(() => {
-      const w = document.querySelector(".demo-column").contentWindow;
-      const d = w.document;
-      const demoDoc = document.querySelector(".demo-frame").contentDocument;
-      const board = demoDoc.querySelector(".app .board");
-      return {
-        width: w.innerWidth,
-        mobile: getComputedStyle(d.querySelector(".menu-toggle")).display !== "none",
-        overflow: d.documentElement.scrollWidth - d.documentElement.clientWidth,
-        theme: d.documentElement.dataset.theme,
-        caseTop: d.getElementById("creative-space").getBoundingClientRect().top,
-        ownDemo: !d.querySelector(".demo").hidden,
-        demoCards: board ? board.querySelectorAll(".card").length : 0,
-        demoOverflow: demoDoc.documentElement.scrollWidth - demoDoc.documentElement.clientWidth,
-      };
-    });
-    flag(`demo ${tag}: column page is 375 wide, mobile header`, "375, menu button", `${inner.width}, ${inner.mobile ? "menu button" : "nav row"}`, inner.width === 375 && inner.mobile);
-    flag(`demo ${tag}: column has no horizontal scroll`, "0", inner.overflow, inner.overflow <= 0);
-    flag(`demo ${tag}: column in the same theme`, theme, inner.theme, inner.theme === theme);
-    num(`demo ${tag}: column opens on the case, under its header`, 118, inner.caseTop, 3);
-    // The scripted Creative Space demo (replaced the "Demo coming soon" page): the board renders, no sideways scroll.
-    flag(`demo ${tag}: demo board renders its cards`, "6 cards", `${inner.demoCards} cards`, inner.demoCards === 6);
-    flag(`demo ${tag}: demo has no horizontal scroll`, "0", inner.demoOverflow, inner.demoOverflow <= 0);
-
-    // The column scrolls on its own; the page under it does not.
-    const columnBefore = await p.evaluate(() => document.querySelector(".demo-column").contentWindow.scrollY);
-    await p.mouse.move(187, 600);
-    await p.mouse.wheel(0, 500);
-    await p.waitForTimeout(150);
-    const scrolled = await p.evaluate(() => ({ column: document.querySelector(".demo-column").contentWindow.scrollY, page: scrollY }));
-    flag(`demo ${tag}: wheel scrolls the column`, `> ${fmt(columnBefore)}`, fmt(scrolled.column), scrolled.column > columnBefore);
-    num(`demo ${tag}: wheel leaves the page where it was`, scrollBefore, scrolled.page, 0.5);
-    await p.mouse.move(1000, 25);
-    await p.mouse.wheel(0, 500);
-    await p.waitForTimeout(150);
-    num(`demo ${tag}: wheel over the bar leaves the page too`, scrollBefore, await p.evaluate(() => scrollY), 0.5);
-
-    // The copy in the column asks this page instead of opening demo mode itself.
-    await p.evaluate(() => document.querySelector(".demo-column").contentWindow.openDemo("creative-space"));
-    await p.waitForTimeout(100);
-    const own = await p.evaluate(() => !document.querySelector(".demo-column").contentDocument.querySelector(".demo").hidden);
-    flag(`demo ${tag}: column's Try the demo posts to the page`, '{"type":"demo-open","caseId":"creative-space"}', messages.join(" | ") || "nothing", messages.includes('{"type":"demo-open","caseId":"creative-space"}'));
-    flag(`demo ${tag}: column never opens demo mode itself`, "closed", own || inner.ownDemo ? "open" : "closed", !own && !inner.ownDemo);
-
-    // Play control (POR-48): it drives the demo and shows the state the demo reports.
-    await p.waitForFunction(() => document.querySelector(".demo-frame").contentWindow.document.readyState === "complete", null, { polling: 50, timeout: 10000 });
-    const playStates = [];
-    for (let i = 0; i < 2; i++) {
-      const before = await p.getAttribute(".demo-play", "data-state");
-      await p.click(".demo-play");
-      await p.waitForFunction((b) => document.querySelector(".demo-play").dataset.state !== b, before, { polling: 50, timeout: 5000 }).catch(() => {});
-      playStates.push(await p.getAttribute(".demo-play", "data-state"));
-    }
-    flag(`demo ${tag}: play control plays, then pauses`, "playing, paused", playStates.join(", "), playStates.join(", ") === "playing, paused");
-
-    // Hover (POR-49): Chrome-style round fill behind the bar's 32px icons.
-    const hoverFill = theme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)";
-    for (const sel of [".demo-exit", ".demo-play"]) {
-      await p.hover(sel);
-      await settle(p);
-      const c = await p.evaluate((sel) => {
-        const cs = getComputedStyle(document.querySelector(sel));
-        return `${cs.width} ${cs.borderRadius} ${cs.backgroundColor}`;
-      }, sel);
-      flag(`hover ${tag}: ${sel.slice(1)} round fill`, `32px 50% ${hoverFill}`, c, c === `32px 50% ${hoverFill}`);
-    }
-
-    // Focus stays in the dialog and the column: the page under it is inert.
-    for (let i = 0; i < 4; i++) await p.keyboard.press("Tab");
-    const trapped = await p.evaluate(() => {
-      const a = document.activeElement;
-      return document.querySelector(".demo").contains(a);
-    });
-    flag(`demo ${tag}: Tab stays in demo mode`, "inside", trapped ? "inside" : "outside", trapped);
-
-    // Esc closes from anywhere: the bar, then inside the demo frame.
-    await p.evaluate(() => document.querySelector(".demo-exit").focus());
-    await p.keyboard.press("Escape");
-    await demoClosed(p);
-    s = await demoState(p);
-    flag(`demo ${tag}: Esc closes it`, "closed, no hash", `${s.open ? "open" : "closed"}, ${s.hash || "no hash"}`, !s.open && s.hash === "");
-    num(`demo ${tag}: Esc restores the scroll`, scrollBefore, s.scrollY, 0.5);
-    flag(`demo ${tag}: focus back on the trigger`, "Try the demo", s.focusTrigger ? "Try the demo" : "elsewhere", s.focusTrigger);
-    flag(`demo ${tag}: scroll lock lifted, page live`, "not hidden, live", `${s.rootOverflow}, ${s.mainInert ? "inert" : "live"}`, s.rootOverflow !== "hidden" && !s.mainInert);
-    const unloaded = await p.waitForFunction(() => [".demo-column", ".demo-frame"].every((sel) => document.querySelector(sel).contentWindow.location.href === "about:blank"), null, { timeout: 3000 }).then(() => true, () => false);
-    flag(`demo ${tag}: frames unloaded on close`, "yes", unloaded ? "yes" : "no", unloaded);
-
-    // Back closes it with no extra history entry; a click on the slide opens it.
-    const historyBefore = await p.evaluate(() => history.length);
-    await p.evaluate(() => document.querySelectorAll(".carousel-dots")[0].lastElementChild.click());
-    await settle(p);
-    const slideCorner = await p.evaluate(() => {
-      const r = document.querySelector(".slide[data-demo] .placeholder").getBoundingClientRect();
-      return { x: r.left + 60, y: r.top + 60 };
-    });
-    await p.mouse.move(slideCorner.x, slideCorner.y);
-    await settle(p);
-    await p.mouse.click(slideCorner.x, slideCorner.y);
-    await settle(p);
-    s = await demoState(p);
-    flag(`demo ${tag}: a click on the demo slide opens it`, "open", s.open ? "open" : "closed", s.open);
-    // Same-document entries: goBack() would wait for a load that never comes.
-    await p.evaluate(() => history.back());
-    await p.waitForFunction(() => document.querySelector(".demo").hidden, null, { timeout: 3000 }).catch(() => {});
-    await settle(p);
-    s = await demoState(p);
-    flag(`demo ${tag}: Back closes it`, "closed, no hash", `${s.open ? "open" : "closed"}, ${s.hash || "no hash"}`, !s.open && s.hash === "");
-    num(`demo ${tag}: Back restores the scroll`, scrollBefore, s.scrollY, 0.5);
-    const after = await p.evaluate(() => ({ length: history.length, url: location.pathname }));
-    flag(`demo ${tag}: Back stays on the page`, "/index.html", after.url, after.url === "/index.html");
-    await p.evaluate(() => history.forward());
-    await p.waitForFunction(() => !document.querySelector(".demo").hidden, null, { timeout: 3000 }).catch(() => {});
-    await settle(p);
-    s = await demoState(p);
-    flag(`demo ${tag}: Forward opens it again`, "open", s.open ? "open" : "closed", s.open);
-    await p.click(".demo-exit");
-    await demoClosed(p);
-    s = await demoState(p);
-    flag(`demo ${tag}: the exit button closes it`, "closed, no hash", `${s.open ? "open" : "closed"}, ${s.hash || "no hash"}`, !s.open && s.hash === "");
-    const finalLength = await p.evaluate(() => history.length);
-    flag(`demo ${tag}: open and close add one entry at most`, `≤ ${historyBefore + 1}`, finalLength, finalLength <= historyBefore + 1);
-
-    // Esc inside the demo frame.
-    await openFromButton(p);
-    await frameReady(p, ".demo-frame", "/demo/creative-space/");
-    await p.evaluate(() => document.querySelector(".demo-frame").focus());
-    await p.frameLocator(".demo-frame").locator("body").press("Escape");
-    await demoClosed(p);
-    s = await demoState(p);
-    flag(`demo ${tag}: Esc inside the demo closes it`, "closed", s.open ? "open" : "closed", !s.open);
-    await p.context().close();
-  }
-
-  // Opened from the address: demo mode at once, the page on the case; closing
-  // keeps the visitor on the site. The embedded copy ignores the hash.
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: "dark", reducedMotion: "reduce" });
-    const p = await ctx.newPage();
-    await p.goto(`${url}#demo=creative-space`, { waitUntil: "load" });
-    await settle(p);
-    let s = await demoState(p);
-    flag("demo direct: #demo=creative-space opens it", "open", s.open ? "open" : "closed", s.open);
-    num("demo direct: column 375", 375, s.column.width, 0.5);
-    const caseTop = await p.evaluate(() => document.getElementById("creative-space").getBoundingClientRect().top);
-    num("demo direct: the page waits on the case", 0, caseTop, 1);
-    await p.keyboard.press("Escape");
-    await settle(p);
-    s = await demoState(p);
-    flag("demo direct: Esc closes it, stays on the page", "closed, no hash, /index.html", `${s.open ? "open" : "closed"}, ${s.hash || "no hash"}, ${await p.evaluate(() => location.pathname)}`, !s.open && s.hash === "" && (await p.evaluate(() => location.pathname)) === "/index.html");
-    num("demo direct: still on the case", 0, await p.evaluate(() => document.getElementById("creative-space").getBoundingClientRect().top), 1);
-    {
-      const b = await ctx.newPage();
-      await b.goto(`${url}#demo=creative-space`, { waitUntil: "load" });
-      await settle(b);
-      await b.goBack();
-      await settle(b);
-      const bs = await demoState(b);
-      const path = await b.evaluate(() => location.pathname);
-      const top = await b.evaluate(() => document.getElementById("creative-space").getBoundingClientRect().top);
-      flag("demo direct: Back closes it, stays on the page", "closed, no hash, /index.html, on the case", `${bs.open ? "open" : "closed"}, ${bs.hash || "no hash"}, ${path}, top ${Math.round(top)}`, !bs.open && bs.hash === "" && path === "/index.html" && Math.abs(top) <= 1);
-      await b.close();
-    }
-    await p.goto(`${url.replace("index.html", "index.html?embed=column")}#demo=creative-space`, { waitUntil: "load" });
-    await settle(p);
-    s = await demoState(p);
-    flag("demo embedded: ?embed=column ignores #demo=", "closed", s.open ? "open" : "closed", !s.open);
-    await ctx.close();
-  }
-
-  // Under 1200 there is no column: the panel fills the window, same bar.
-  for (const [width, height] of [[1199, 900], [1024, 768], [375, 812]]) {
-    const tag = `@${width}`;
-    const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce" });
-    await openFromButton(p);
-    const s = await demoState(p);
-    flag(`demo ${tag}: opens`, "open", s.open ? "open" : "closed", s.open);
-    await frameReady(p, ".demo-frame", "/demo/creative-space/");
-    await p.waitForTimeout(100);
-    const columnSrc = (await demoState(p)).columnSrc;
-    flag(`demo ${tag}: no column, nothing loaded in it`, "hidden, about:blank", `${s.columnShown ? "shown" : "hidden"}, ${columnSrc}`, !s.columnShown && columnSrc === "about:blank");
-    flag(`demo ${tag}: panel full screen`, `0 0 ${width} ${height}`, [s.panel.left, s.panel.top, s.panel.width, s.panel.height].map(fmt).join(" "), s.panel.left === 0 && s.panel.top === 0 && s.panel.width === width && s.panel.height === height);
-    num(`demo ${tag}: top bar 50px`, 50, s.bar.height, 0.5);
-    const pillW = Math.min(784, width - 112);
-    num(`demo ${tag}: pill shrinks to fit`, pillW, s.pill.width, 0.5);
-    flag(`demo ${tag}: bar buttons inside the window`, `0 … ${width}`, `${fmt(s.exit.left)} … ${fmt(s.play.right)}`, s.exit.left >= 0 && s.play.right <= width);
-    flag(`demo ${tag}: no horizontal scroll`, "0", s.overflowX, s.overflowX <= 0);
-    await p.keyboard.press("Escape");
-    await demoClosed(p);
-    flag(`demo ${tag}: Esc closes it`, "closed",(await demoState(p)).open ? "open" : "closed", !(await demoState(p)).open);
-    await p.context().close();
-  }
-
-  // Motion on: the panel slides in over ~450ms and back out; nothing is left
-  // moved once it is done.
-  {
-    const p = await openCarouselPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: "no-preference" });
-    await openFromButton(p);
-    const mid = await p.evaluate(() => new Promise((r) => setTimeout(() => {
-      const panel = document.querySelector(".demo-panel").getBoundingClientRect().left;
-      const main = Number(getComputedStyle(document.querySelector("main")).opacity);
-      r({ panel, main });
-    }, 150)));
-    flag("demo motion: panel on its way in", "375 < left < 1920", fmt(mid.panel), mid.panel > 380 && mid.panel < 1920);
-    flag("demo motion: page fading out", "0 < opacity < 1", fmt(mid.main), mid.main > 0 && mid.main < 1);
-    await p.waitForTimeout(600);
-    let end = await p.evaluate(() => ({
-      panel: document.querySelector(".demo-panel").getBoundingClientRect().left,
-      running: document.getAnimations().filter((a) => a instanceof CSSAnimation === false && a.effect?.target?.closest?.(".demo, main, header, footer")).length,
-    }));
-    num("demo motion: panel lands at the column", 375, end.panel, 0.5);
-    flag("demo motion: no animation left on", 0, end.running, end.running === 0);
-    await p.keyboard.press("Escape");
-    const closing = await p.evaluate(() => new Promise((r) => setTimeout(() => r(!document.querySelector(".demo").hidden), 150)));
-    flag("demo motion: closing plays out", "still shown", closing ? "still shown" : "gone", closing);
-    await p.waitForTimeout(600);
-    end = await p.evaluate(() => ({
-      hidden: document.querySelector(".demo").hidden,
-      main: getComputedStyle(document.querySelector("main")).opacity,
-      transform: getComputedStyle(document.querySelector("main")).transform,
-    }));
-    flag("demo motion: closed, page back whole", "hidden, 1, none", `${end.hidden ? "hidden" : "shown"}, ${end.main}, ${end.transform}`, end.hidden && end.main === "1" && end.transform === "none");
+    flag("demo hidden: no case has data-demo", 0, off.cases, off.cases === 0);
+    flag("demo hidden: no demo slide in a carousel", 0, off.slides, off.slides === 0);
+    flag("demo hidden: demo shell and folder kept", "shell, 200", `${off.shell ? "shell" : "none"}, ${off.folder}`, off.shell && off.folder === 200);
+    await p.goto(url + "#demo=creative-space", { waitUntil: "load" });
+    await p.waitForTimeout(800);
+    const opened = await p.evaluate(() => ({ hidden: document.querySelector(".demo").hidden, src: document.querySelector(".demo-frame").getAttribute("src") }));
+    flag("demo hidden: #demo=creative-space opens nothing", "hidden, no src", `${opened.hidden ? "hidden" : "open"}, ${opened.src ?? "no src"}`, opened.hidden && !opened.src);
+    const over = await p.evaluate(overflowX);
+    flag("demo hidden: no horizontal scroll", "0", over, over <= 0);
     await p.context().close();
   }
 } finally {

@@ -481,7 +481,7 @@ a {
 
 .slide {
   flex: none;
-  width: 1127px;
+  width: 1200px;
   scroll-snap-align: start;
 }
 
@@ -495,7 +495,7 @@ a {
    Narrower layouts keep the slide at the gutter, there is no room to spare. */
 @media (min-width: 1081px) {
   .slide + .slide {
-    scroll-margin-left: calc(1127px * 0.25 + 20px - var(--gutter));
+    scroll-margin-left: calc(1200px * 0.25 + 20px - var(--gutter));
   }
 }
 
@@ -505,7 +505,8 @@ a {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  aspect-ratio: 1127 / 675;
+  /* 16:9 for every case (POR-54): 1200×675 at 1920. */
+  aspect-ratio: 16 / 9;
   border-radius: 8px;
   background: var(--surface-placeholder);
   color: var(--text-muted);
@@ -549,6 +550,127 @@ a {
 .video-badge svg {
   width: 24px;
   height: 24px;
+}
+
+/* The video was recorded at another aspect: it shows whole in the 16:9 box,
+   on the box colour (POR-54). */
+.slide[data-video] .placeholder video {
+  object-fit: contain;
+}
+
+/* Compare slide (POR-54): the dark screen, and the light one over it, cut off
+   left of the divider. main.js moves --compare (0–100%) and the handle's
+   aria-valuenow together. Each label lies in its own layer, so it is cut off
+   with its screen. */
+.compare-light {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 var(--compare, 50%));
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--compare, 50%);
+  width: 0;
+  pointer-events: none;
+}
+
+.compare-divider::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.75px;
+  width: 1.5px;
+  background: #fff;
+  box-shadow: 0 0 2px rgb(0 0 0 / 0.25);
+}
+
+.compare-handle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: rgb(17 17 17 / 0.45);
+  color: #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  /* The handle keeps a touch to itself: no page scroll, no carousel swipe. */
+  touch-action: none;
+  cursor: ew-resize;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.compare-handle svg {
+  width: 24px;
+  height: 24px;
+}
+
+.compare-handle:focus {
+  outline: none;
+}
+
+.compare-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The slide labels' type (.eyebrow) on a small dim pill, readable on either screen. */
+.compare-label {
+  position: absolute;
+  top: 16px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgb(17 17 17 / 0.45);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 16px;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.compare-label-dark {
+  left: 16px;
+}
+
+.compare-label-light {
+  right: 16px;
+}
+
+@media (max-width: 720px) {
+  .compare-label {
+    top: 10px;
+  }
+
+  .compare-label-dark {
+    left: 10px;
+  }
+
+  .compare-label-light {
+    right: 10px;
+  }
+}
+
+/* A key press glides the divider; a drag follows the pointer as it is. */
+@media (prefers-reduced-motion: no-preference) {
+  .is-compare-easing .compare-light {
+    transition: clip-path 0.2s ease;
+  }
+
+  .is-compare-easing .compare-divider {
+    transition: left 0.2s ease;
+  }
 }
 
 /* Grab and a slight zoom only where a real pointer can hover. Touch keeps
@@ -635,6 +757,11 @@ a {
 
   .placeholder:hover img {
     transform: scale(1.035);
+  }
+
+  /* A compare slide stays still, so the cut lines up with the divider. */
+  .slide[data-compare] .placeholder:hover img {
+    transform: none;
   }
 }
 
@@ -755,7 +882,7 @@ a {
 }
 
 .lightbox-figure {
-  width: min(100%, calc((100dvh - 200px) * 1127 / 675));
+  width: min(100%, calc((100dvh - 200px) * 16 / 9));
   margin: auto;
 }
 
@@ -800,7 +927,7 @@ a {
   }
 
   .lightbox-figure {
-    width: min(100%, calc((100dvh - 120px) * 1127 / 675));
+    width: min(100%, calc((100dvh - 120px) * 16 / 9));
   }
 
   .lightbox-caption {
@@ -1640,7 +1767,7 @@ a:focus-visible .roll-char > span {
   }
 
   .slide {
-    width: min(1127px, 86vw);
+    width: min(1200px, 86vw);
   }
 }
 

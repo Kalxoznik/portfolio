@@ -82,7 +82,10 @@
       <section class="work" id="work" aria-labelledby="work-title">
         <h2 class="visually-hidden" id="work-title">Recent Work</h2>
 
-        <article class="case" id="creative-space" data-case="creative-space" data-demo="assets/demo/creative-space/index.html" data-repo="https://github.com/Kalxoznik/Creative-Space" data-download="https://github.com/Kalxoznik/Creative-Space/releases/download/v0.2.0/Creative.Space-0.2.0-arm64.dmg">
+        <!-- The live preview is hidden (POR-54). To turn it back on, add
+             data-demo="assets/demo/creative-space/index.html" to this case and
+             uncomment the "Live preview" slide at the end of its carousel. -->
+        <article class="case" id="creative-space" data-case="creative-space" data-repo="https://github.com/Kalxoznik/Creative-Space" data-download="https://github.com/Kalxoznik/Creative-Space/releases/download/v0.2.0/Creative.Space-0.2.0-arm64.dmg">
           <div class="case-head">
             <h3 data-check="case-title">Creative Space</h3>
             <dl class="case-meta" data-check="case-meta">
@@ -108,7 +111,7 @@
                 <img src="assets/cases/creative-space/01.webp"
                      srcset="assets/cases/creative-space/01.webp 1x, assets/cases/creative-space/01@2x.webp 2x"
                      data-full="assets/cases/creative-space/01@full.webp"
-                     width="1127" height="675" alt="Creative Space: a kanban board where coding agents and their owner work as one team."
+                     width="1200" height="675" alt="Creative Space: a kanban board where coding agents and their owner work as one team."
                      loading="lazy" decoding="async" draggable="false">
               </div>
               <p class="caption"><span class="eyebrow">Screen 01</span><span class="caption-text">Creative Space: a kanban board where coding agents and their owner work as one team.</span></p>
@@ -116,48 +119,86 @@
             -->
             <article class="slide" data-video>
               <div class="placeholder">
-                <video src="assets/cases/creative-space/02.mp4" poster="assets/cases/creative-space/02-poster.jpg" width="1127" height="675" muted loop playsinline preload="metadata" disablepictureinpicture aria-label="A task on its way: the Architect writes the brief, the Coder builds, and the owner approves, all in the task chat."></video>
+                <video src="assets/cases/creative-space/02.mp4" poster="assets/cases/creative-space/02-poster.jpg" width="1200" height="675" muted loop playsinline preload="metadata" disablepictureinpicture aria-label="A task on its way: the Architect writes the brief, the Coder builds, and the owner approves, all in the task chat."></video>
                 <span class="video-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="6.5" width="12" height="11" rx="2.8"/><path d="M16.9 10.6l3.4-2.3v7.4l-3.4-2.3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>
               </div>
               <p class="caption"><span class="eyebrow">Recorded live</span><span class="caption-text">A task on its way: the Architect writes the brief, the Coder builds, and the owner approves, all in the task chat.</span></p>
             </article>
-            <article class="slide">
+            <article class="slide" data-compare>
               <div class="placeholder">
-                <img src="assets/cases/creative-space/03.webp"
-                     srcset="assets/cases/creative-space/03.webp 1x, assets/cases/creative-space/03@2x.webp 2x"
-                     data-full="assets/cases/creative-space/03@full.webp"
-                     width="1127" height="675" alt="Every card shows who is on it, and the task panel keeps the brief, the discussion and the decision in one place."
+                <img src="assets/cases/creative-space/03-dark.webp"
+                     srcset="assets/cases/creative-space/03-dark.webp 1x, assets/cases/creative-space/03-dark@2x.webp 2x"
+                     data-full="assets/cases/creative-space/03-dark@full.webp"
+                     width="1200" height="675" alt="Every card shows who is on it and how far it got, and the task panel keeps the brief, the agent runs and the chat side by side."
                      loading="lazy" decoding="async" draggable="false">
+                <span class="compare-label compare-label-dark" aria-hidden="true">Dark</span>
+                <div class="compare-light">
+                  <img src="assets/cases/creative-space/03-light.webp"
+                       srcset="assets/cases/creative-space/03-light.webp 1x, assets/cases/creative-space/03-light@2x.webp 2x"
+                       data-full="assets/cases/creative-space/03-light@full.webp"
+                       width="1200" height="675" alt=""
+                       loading="lazy" decoding="async" draggable="false">
+                  <span class="compare-label compare-label-light" aria-hidden="true">Light</span>
+                </div>
+                <div class="compare-divider">
+                  <span class="compare-handle" role="slider" tabindex="0" aria-label="Dark / light theme" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12h17M8 7.5L3.5 12L8 16.5M16 7.5l4.5 4.5L16 16.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </div>
               </div>
-              <p class="caption"><span class="eyebrow">The board</span><span class="caption-text">Every card shows who is on it, and the task panel keeps the brief, the discussion and the decision in one place.</span></p>
+              <p class="caption"><span class="eyebrow">The board</span><span class="caption-text">Every card shows who is on it and how far it got, and the task panel keeps the brief, the agent runs and the chat side by side.</span></p>
             </article>
-            <article class="slide">
+            <article class="slide" data-compare>
               <div class="placeholder">
-                <img src="assets/cases/creative-space/04.webp"
-                     srcset="assets/cases/creative-space/04.webp 1x, assets/cases/creative-space/04@2x.webp 2x"
-                     data-full="assets/cases/creative-space/04@full.webp"
-                     width="1127" height="675" alt="A task or a whole new board starts from one dialog, with priority, column and assignees."
+                <img src="assets/cases/creative-space/04-dark.webp"
+                     srcset="assets/cases/creative-space/04-dark.webp 1x, assets/cases/creative-space/04-dark@2x.webp 2x"
+                     data-full="assets/cases/creative-space/04-dark@full.webp"
+                     width="1200" height="675" alt="Each agent is a member with its own role, engine and effort, and the worker shows what is running right now."
                      loading="lazy" decoding="async" draggable="false">
+                <span class="compare-label compare-label-dark" aria-hidden="true">Dark</span>
+                <div class="compare-light">
+                  <img src="assets/cases/creative-space/04-light.webp"
+                       srcset="assets/cases/creative-space/04-light.webp 1x, assets/cases/creative-space/04-light@2x.webp 2x"
+                       data-full="assets/cases/creative-space/04-light@full.webp"
+                       width="1200" height="675" alt=""
+                       loading="lazy" decoding="async" draggable="false">
+                  <span class="compare-label compare-label-light" aria-hidden="true">Light</span>
+                </div>
+                <div class="compare-divider">
+                  <span class="compare-handle" role="slider" tabindex="0" aria-label="Dark / light theme" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12h17M8 7.5L3.5 12L8 16.5M16 7.5l4.5 4.5L16 16.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </div>
               </div>
-              <p class="caption"><span class="eyebrow">New task</span><span class="caption-text">A task or a whole new board starts from one dialog, with priority, column and assignees.</span></p>
+              <p class="caption"><span class="eyebrow">Agents</span><span class="caption-text">Each agent is a member with its own role, engine and effort, and the worker shows what is running right now.</span></p>
             </article>
-            <article class="slide">
+            <article class="slide" data-compare>
               <div class="placeholder">
-                <img src="assets/cases/creative-space/05.webp"
-                     srcset="assets/cases/creative-space/05.webp 1x, assets/cases/creative-space/05@2x.webp 2x"
-                     data-full="assets/cases/creative-space/05@full.webp"
-                     width="1127" height="675" alt="Finished cards leave the board and can be restored at any time."
+                <img src="assets/cases/creative-space/05-dark.webp"
+                     srcset="assets/cases/creative-space/05-dark.webp 1x, assets/cases/creative-space/05-dark@2x.webp 2x"
+                     data-full="assets/cases/creative-space/05-dark@full.webp"
+                     width="1200" height="675" alt="A task or a whole new board starts from one dialog, with its column and assignees."
                      loading="lazy" decoding="async" draggable="false">
+                <span class="compare-label compare-label-dark" aria-hidden="true">Dark</span>
+                <div class="compare-light">
+                  <img src="assets/cases/creative-space/05-light.webp"
+                       srcset="assets/cases/creative-space/05-light.webp 1x, assets/cases/creative-space/05-light@2x.webp 2x"
+                       data-full="assets/cases/creative-space/05-light@full.webp"
+                       width="1200" height="675" alt=""
+                       loading="lazy" decoding="async" draggable="false">
+                  <span class="compare-label compare-label-light" aria-hidden="true">Light</span>
+                </div>
+                <div class="compare-divider">
+                  <span class="compare-handle" role="slider" tabindex="0" aria-label="Dark / light theme" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12h17M8 7.5L3.5 12L8 16.5M16 7.5l4.5 4.5L16 16.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </div>
               </div>
-              <p class="caption"><span class="eyebrow">Archive</span><span class="caption-text">Finished cards leave the board and can be restored at any time.</span></p>
+              <p class="caption"><span class="eyebrow">New task</span><span class="caption-text">A task or a whole new board starts from one dialog, with its column and assignees.</span></p>
             </article>
+            <!-- Live preview (POR-46), hidden in POR-54. To bring it back, uncomment this slide and put data-demo back on the case (see above).
             <article class="slide" data-demo>
               <div class="placeholder">
-                <img class="demo-backdrop" src="assets/cases/creative-space/demo-backdrop.webp" width="1127" height="675" alt="" loading="lazy" decoding="async" draggable="false">
+                <img class="demo-backdrop" src="assets/cases/creative-space/demo-backdrop.webp" width="1200" height="675" alt="" loading="lazy" decoding="async" draggable="false">
                 <button class="demo-trigger" type="button" data-check="demo-trigger">Open live preview</button>
               </div>
               <p class="caption"><span class="eyebrow">Live preview</span><span class="caption-text">The board itself, running one simple task on a script. Step in whenever you like: drag a card, open one, write in the chat.</span></p>
             </article>
+            -->
           </div>
           <div class="carousel-dots" data-check="case-dots" role="group" aria-label="Creative Space screen navigation"></div>
         </article>
