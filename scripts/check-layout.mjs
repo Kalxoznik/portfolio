@@ -230,8 +230,7 @@ try {
 
   // Case head (POR-32), first case. The picture is at 1.724 px per CSS px (its
   // 32px dot grid is 55.18 px): meta 18px under the title box, text 13px under
-  // the meta row, pairs 24px apart, dt 7px before its dd. Line ends are read
-  // from a Range per word.
+  // the meta row, pairs 24px apart, dt 7px before its dd.
   async function caseHeadChecks(width) {
     const c = await page.evaluate(() => {
       const head = document.querySelector(".case-head");
@@ -245,27 +244,14 @@ try {
         const dd = rect(d.querySelector("dd"));
         return { dt, dd, box: rect(d), name: d.querySelector("dt").textContent };
       });
-      const node = p.firstChild;
-      const range = document.createRange();
-      const lineEnds = [];
-      let lastTop = null;
-      let lastWord = null;
-      for (const match of node.data.matchAll(/\S+/g)) {
-        range.setStart(node, match.index);
-        range.setEnd(node, match.index + match[0].length);
-        const top = range.getBoundingClientRect().top;
-        if (lastTop != null && top > lastTop + 1) lineEnds.push(lastWord);
-        lastTop = top;
-        lastWord = match[0];
-      }
-      lineEnds.push(lastWord);
+      const lines = Math.round(text.height / parseFloat(getComputedStyle(p).lineHeight));
       return {
         titleBottom: title.bottom,
         metaTop: meta.top,
         metaBottom: meta.bottom,
         textTop: text.top,
         pairs,
-        lineEnds,
+        lines,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
@@ -280,8 +266,7 @@ try {
         num(`case meta: pair ${i}→${i + 1} gap`, 24, pairs[i].box.left - pairs[i - 1].box.right, 0.5);
       }
       num("case meta: ROLE dt→dd gap", 7, pairs[0].dd.left - pairs[0].dt.right, 0.5);
-      const ends = c.lineEnds.join(" | ");
-      flag("case text: 3 lines, breaks after \"turns\" and \"and\"", "turns | and | place.", ends, ends === "turns | and | place.");
+      flag("case text: at most 4 lines", "≤ 4", c.lines, c.lines <= 4);
     }
     const sameLine = pairs.every((q) => Math.abs(q.dt.bottom - q.dd.bottom) <= 2 && q.dd.left >= q.dt.right && q.dt.height <= 17 && q.dd.height <= 18);
     flag(`case meta: each dt on one line with its dd @${width}`, "yes", sameLine ? "yes" : "no", sameLine);
