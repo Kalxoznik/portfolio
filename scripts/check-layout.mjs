@@ -1155,6 +1155,8 @@ try {
       };
     });
 
+  const BOARD = "The board · Dark / Light"; // the compare slide's eyebrow
+
   // Dark / light compare slide (POR-54): slide 1 of Creative Space. The
   // divider starts at 50%; the handle drags by mouse and touch without moving
   // the carousel or opening anything, and takes ←/→ (5%), Home, End. A click
@@ -1290,7 +1292,7 @@ try {
     await p.mouse.click(s.box.left + s.box.width * 0.4, s.box.top + s.box.height * 0.3);
     await settle(p);
     lb = await lightboxState(p);
-    flag(`compare ${tag}: click on the picture opens the lightbox`, "open The board", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "The board");
+    flag(`compare ${tag}: click on the picture opens the lightbox`, `open ${BOARD}`, `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === BOARD);
     if (lb.open) {
       let big = await compareState(p, 0, true);
       flag(`compare lightbox ${tag}: the slider, at the slide's 90%`, "slider 90", `${big.role} ${big.value}`, big.role === "slider" && big.value === 90);
@@ -1356,20 +1358,20 @@ try {
         await settle(p);
         lb = await lightboxState(p);
         const now = `${lb.open ? "open" : "closed"}, dot ${await activeDot(p)}`;
-        flag(`lightbox fill ${tag}: ${name}`, "closed, dot 1", `${now}, focus ${lb.focusEyebrow}`, now === "closed, dot 1" && lb.focusEyebrow === "The board");
+        flag(`lightbox fill ${tag}: ${name}`, "closed, dot 1", `${now}, focus ${lb.focusEyebrow}`, now === "closed, dot 1" && lb.focusEyebrow === BOARD);
       };
       await p.keyboard.press("Escape");
       await back("Esc goes back to the slide");
-      // The whole picture opens, its side quarters too.
+      // The picture between the edge bands opens (POR-71).
       for (const [name, at, leave] of [
-        ["Esc goes back to the slide again", 0.1, () => p.keyboard.press("Escape")],
-        ["× goes back to the slide", 0.8, () => p.click(".lightbox-close")],
+        ["Esc goes back to the slide again", 0.4, () => p.keyboard.press("Escape")],
+        ["× goes back to the slide", 0.6, () => p.click(".lightbox-close")],
       ]) {
         s = await compareState(p, 1);
         await p.mouse.click(s.box.left + s.box.width * at, s.box.top + s.box.height * 0.3);
         await settle(p);
         lb = await lightboxState(p);
-        flag(`lightbox fill ${tag}: a click at ${at * 100}% of the slide opens it`, "open The board", `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === "The board");
+        flag(`lightbox fill ${tag}: a click at ${at * 100}% of the slide opens it`, `open ${BOARD}`, `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === BOARD);
         await leave().catch(() => {});
         await back(name);
       }
@@ -1491,6 +1493,72 @@ try {
     await p.mouse.click(s.box.left + s.box.width * 0.5, s.box.top + s.box.height * 0.3);
     await settle(p);
     row("in place, a click on the picture", "dot 1, open", await state());
+    await p.context().close();
+  }
+
+  // The slide in place steps from a band along each edge, 18% of it but 120 to
+  // 220px, the compare slide too; its handle wins inside a band (POR-71).
+  for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1440]]) {
+    const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    const row = (name, expected, actual) => flag(`edge band @${width}: ${name}`, expected, actual, actual === expected);
+    const cursor = () =>
+      p.evaluate(() => {
+        const el = document.querySelector(".cursor-label");
+        return el.classList.contains("is-visible") ? el.dataset.label : "no disc";
+      });
+    const state = async () => `dot ${await activeDot(p)}, ${(await lightboxState(p)).open ? "open" : "closed"}`;
+    const hover = async (x, y) => {
+      await p.mouse.move(x, y);
+      await settle(p);
+      return cursor();
+    };
+    await showSlide(p, 1);
+    let s = await compareState(p, 1);
+    const y = s.box.top + s.box.height * 0.3;
+    const right = s.box.left + s.box.width;
+    const band = Math.min(220, Math.max(120, s.box.width * 0.18));
+    row("compare at 50%", "ZOOM", await hover(s.box.left + s.box.width * 0.5, y));
+    row("compare just inside the right band", "NEXT →", await hover(right - band + 3, y));
+    row("compare just outside the right band", "ZOOM", await hover(right - band - 3, y));
+    row("compare just inside the left band", "← PREV", await hover(s.box.left + band - 3, y));
+    row("compare just outside the left band", "ZOOM", await hover(s.box.left + band + 3, y));
+    row("compare at 95%", "NEXT →", await hover(s.box.left + s.box.width * 0.95, y));
+    await p.mouse.click(s.box.left + s.box.width * 0.95, y);
+    await settle(p);
+    row("click at 95% is one step on", "dot 2, closed", await state());
+    await showSlide(p, 1);
+    row("compare at 5%", "← PREV", await hover(s.box.left + s.box.width * 0.05, y));
+    await p.mouse.click(s.box.left + s.box.width * 0.05, y);
+    await settle(p);
+    row("click at 5% is one step back", "dot 0, closed", await state());
+    // The first slide has nothing before it.
+    const first = await p.evaluate(() => {
+      const r = document.querySelector(".carousel .placeholder").getBoundingClientRect();
+      return { left: r.left, width: r.width, y: r.top + r.height * 0.3 };
+    });
+    row("first slide at 5%", "ZOOM", await hover(first.left + first.width * 0.05, first.y));
+    row("first slide at 95%", "NEXT →", await hover(first.left + first.width * 0.95, first.y));
+    // The handle, dragged into each band and out again.
+    await showSlide(p, 1);
+    for (const to of [95, 5, 50]) {
+      s = await compareState(p, 1);
+      await p.mouse.move(s.handle.x, s.handle.y);
+      await p.mouse.down();
+      await p.mouse.move(s.box.left + (s.box.width * to) / 100, s.handle.y, { steps: 6 });
+      await settle(p);
+      row(`handle held at ${to}%`, "no disc", await cursor());
+      await p.mouse.up();
+      await settle(p);
+      s = await compareState(p, 1);
+      flag(`edge band @${width}: the handle drags to ${to}%`, String(to), s.value, Math.abs(s.value - to) <= 1);
+      row(`that drag (${to}%) steps and opens nothing`, "dot 1, closed", await state());
+      row(`handle hovered at ${to}%`, "no disc", await hover(s.handle.x, s.handle.y));
+      const native = await p.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)).cursor, s.handle);
+      row(`native cursor there (${to}%)`, "ew-resize", native);
+      await p.mouse.click(s.handle.x, s.handle.y);
+      await settle(p);
+      row(`click on the handle at ${to}%`, "dot 1, closed", await state());
+    }
     await p.context().close();
   }
 
@@ -1920,7 +1988,7 @@ try {
       opacity: getComputedStyle(document.querySelector(".lightbox-media > .placeholder")).opacity,
       eyebrow: document.querySelector(".lightbox-caption .eyebrow").textContent,
     }));
-    flag("motion on: crossfade done by 400ms", "1 box, 1, The board", `${faded.boxes} box, ${faded.opacity}, ${faded.eyebrow}`, faded.boxes === 1 && faded.opacity === "1" && faded.eyebrow === "The board");
+    flag("motion on: crossfade done by 400ms", `1 box, 1, ${BOARD}`, `${faded.boxes} box, ${faded.opacity}, ${faded.eyebrow}`, faded.boxes === 1 && faded.opacity === "1" && faded.eyebrow === BOARD);
     // The demo slide's button is parked with the demo (POR-54); the bar's buttons stay.
     const hovers = await p.evaluate(() => [".lightbox-close", ".lightbox-next", ".demo-exit", ".demo-play"]
       .map((sel) => `${sel.slice(1)} ${getComputedStyle(document.querySelector(sel)).transitionDuration.split(",")[0]}`).join(", "));
@@ -2124,7 +2192,7 @@ try {
     };
     await swipe(300, 80);
     let swiped = await lightboxState(p);
-    flag("touch @375: swipe left shows the next slide", "open The board, 2 / 6, dot 1", `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}, dot ${await activeDot(p)}`, swiped.open && swiped.eyebrow === "The board" && swiped.counter === "2 / 6" && (await activeDot(p)) === 1);
+    flag("touch @375: swipe left shows the next slide", `open ${BOARD}, 2 / 6, dot 1`, `${swiped.open ? "open" : "closed"} ${swiped.eyebrow}, ${swiped.counter}, dot ${await activeDot(p)}`, swiped.open && swiped.eyebrow === BOARD && swiped.counter === "2 / 6" && (await activeDot(p)) === 1);
     // The divider drags by touch in the lightbox, and that is no swipe.
     const h = (await compareState(p, 0, true)).handle;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: h.x, y: h.y }] });

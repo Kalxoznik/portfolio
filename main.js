@@ -1585,23 +1585,23 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     return box.left > view.left ? "next" : "prev";
   }
 
-  // The slide in place has three zones (POR-49, POR-52): its left and right
-  // quarters step to the neighbours (when there are any), the middle opens it
-  // large. A press without a pointer position (keyboard, touch) is the
-  // middle, and a compare slide is all middle (POR-56).
+  // The slide in place has three zones (POR-49, POR-52): a band along its left
+  // and right edges steps to the neighbours (when there are any), the middle
+  // opens it large. A press without a pointer position (keyboard, touch) is the
+  // middle. A compare slide is the same (POR-71); its handle keeps its own presses.
   function videoOf(slide) {
     return slide.querySelector(".placeholder video");
   }
 
   function edgeZone(slide, box) {
-    if (pointerX === null || slide.hasAttribute("data-compare")) return null;
+    if (pointerX === null || !fineHover.matches) return null;
     const index = slides.indexOf(slide);
-    const at = (pointerX - box.left) / box.width;
+    const band = Math.min(220, Math.max(120, box.width * 0.18));
     // A step only while there is somewhere to go that way: on a wide screen the
-    // second slide shows whole beside the first, and its left quarter has no
+    // second slide shows whole beside the first, and its left band has no
     // step back to offer, so it opens the picture like the middle does.
-    if (at < 0.25 && index > 0 && stopBeside(-1) !== -1) return "step-prev";
-    if (at > 0.75 && index < slides.length - 1 && stopBeside(1) !== -1) return "step-next";
+    if (pointerX < box.left + band && index > 0 && stopBeside(-1) !== -1) return "step-prev";
+    if (pointerX > box.right - band && index < slides.length - 1 && stopBeside(1) !== -1) return "step-next";
     return null;
   }
 

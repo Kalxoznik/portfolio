@@ -66,7 +66,7 @@ Plain HTML, CSS and JavaScript: open `index.html` straight from disk.
    ```
 
    It has no controls: it plays while its slide is in place and on screen, the
-   middle opens it in the lightbox, the left and right quarters step to the
+   middle opens it in the lightbox, the left and right edge bands step to the
    neighbours, Space pauses and plays.
    A video of another aspect shows whole in the box, on the box colour
    (`object-fit: contain`).
