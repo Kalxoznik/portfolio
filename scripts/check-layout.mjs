@@ -1362,7 +1362,7 @@ try {
       };
       await p.keyboard.press("Escape");
       await back("Esc goes back to the slide");
-      // The picture between the edge bands opens (POR-71).
+      // The picture between the screen's bands opens (POR-72).
       for (const [name, at, leave] of [
         ["Esc goes back to the slide again", 0.4, () => p.keyboard.press("Escape")],
         ["× goes back to the slide", 0.6, () => p.click(".lightbox-close")],
@@ -1434,176 +1434,165 @@ try {
     await p.context().close();
   }
 
-  // The compare slide beside the one in place is a step, handle and all; in
-  // place it opens and its handle drags (POR-70). At 2560 it shows whole beside
-  // the video; at 1440 its handle is out of the window until it is in place.
-  for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1440]]) {
+  // NEXT / PREV bands fixed to the screen (POR-72): the left and right 23% of the
+  // carousel's width, whatever slide or gap is under the pointer. The rest of a
+  // slide zooms; a band with nowhere to go does too.
+  for (const [width, height] of [[900, 800], [1440, 900], [1920, 1080], [2560, 1440]]) {
     const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    const row = (name, expected, actual) => flag(`screen band @${width}: ${name}`, expected, actual, actual === expected);
     const cursor = () =>
       p.evaluate(() => {
         const el = document.querySelector(".cursor-label");
-        return el.classList.contains("is-visible") ? el.dataset.label : "no disc";
+        if (!el.classList.contains("is-visible")) return "no disc";
+        // The arrow drawn must be the label's: PREV's tip is on the left, NEXT's on the right.
+        const tip = el.querySelector("path")?.getAttribute("d").match(/M(\d+) 12H4|M4 12h16/)?.[0];
+        return el.dataset.label + (tip === "M20 12H4" ? " (left)" : tip === "M4 12h16" ? " (right)" : "");
       });
-    const row = (name, expected, actual) => flag(`compare step @${width}: ${name}`, expected, actual, actual === expected);
+    const NEXT = "NEXT → (right)";
+    const PREV = "← PREV (left)";
     const state = async () => `dot ${await activeDot(p)}, ${(await lightboxState(p)).open ? "open" : "closed"}`;
-    const first = await compareState(p, 1);
-    const shown = Math.min(width, first.box.left + first.box.width) - first.box.left;
-    const spots = [0.1, 0.5, 0.9].map((at) => [`picture ${at * 100}%`, first.box.left + shown * at, first.box.top + first.box.height * 0.3]);
-    const handleShows = first.handle.x < width - 5;
-    if (handleShows) spots.push(["handle", first.handle.x, first.handle.y]);
-    for (const [name, x, y] of spots) {
-      await p.mouse.move(x, y);
-      await settle(p);
-      row(`beside the video, ${name}`, "NEXT →", await cursor());
-      await p.mouse.click(x, y);
-      await settle(p);
-      row(`click there (${name}) is one step`, "dot 1, closed", await state());
-      if ((await lightboxState(p)).open) await p.keyboard.press("Escape");
-      await showSlide(p, 0);
-    }
-    if (handleShows) {
-      await p.mouse.move(first.handle.x, first.handle.y);
-      await p.mouse.down();
-      await p.mouse.move(first.handle.x - 100, first.handle.y, { steps: 4 });
-      await p.mouse.up();
-      await settle(p);
-      row("beside the video, the handle does not drag", "50", String((await compareState(p, 1)).value));
-    }
-    // From the slide after it, the part on the left is the way back.
-    await showSlide(p, 2);
-    await hoverSlide(p, 1);
-    row("left of the slide in place", "← PREV", await cursor());
-    await clickSlide(p, 1);
-    row("click on the left is one step back", "dot 1, closed", await state());
-    // In place: the picture zooms, the handle has no disc and drags.
-    const s = await compareState(p, 1);
-    await p.mouse.move(s.handle.x - s.box.width * 0.2, s.handle.y);
-    await settle(p);
-    row("in place, on the picture", "ZOOM", await cursor());
-    await p.mouse.move(s.handle.x, s.handle.y);
-    await settle(p);
-    row("in place, on the handle", "no disc", await cursor());
-    await p.mouse.down();
-    await p.mouse.move(s.handle.x - s.box.width * 0.3, s.handle.y, { steps: 6 });
-    await p.mouse.up();
-    await settle(p);
-    const dragged = (await compareState(p, 1)).value;
-    flag(`compare step @${width}: in place, the handle drags`, "20", dragged, Math.abs(dragged - 20) <= 1);
-    row("the drag leaves the slide in place", "dot 1, closed", await state());
-    await p.mouse.click(s.box.left + s.box.width * 0.5, s.box.top + s.box.height * 0.3);
-    await settle(p);
-    row("in place, a click on the picture", "dot 1, open", await state());
-    await p.context().close();
-  }
-
-  // The slide in place steps from a band along each edge, 18% of it but 120 to
-  // 220px, the compare slide too; its handle wins inside a band (POR-71).
-  for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1440]]) {
-    const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce" });
-    const row = (name, expected, actual) => flag(`edge band @${width}: ${name}`, expected, actual, actual === expected);
-    const cursor = () =>
-      p.evaluate(() => {
-        const el = document.querySelector(".cursor-label");
-        return el.classList.contains("is-visible") ? el.dataset.label : "no disc";
-      });
-    const state = async () => `dot ${await activeDot(p)}, ${(await lightboxState(p)).open ? "open" : "closed"}`;
-    const hover = async (x, y) => {
-      await p.mouse.move(x, y);
+    const view = await p.evaluate(() => {
+      const c = document.querySelector(".carousel").getBoundingClientRect();
+      const r = document.querySelector(".carousel .placeholder").getBoundingClientRect();
+      return { left: c.left, width: c.width, y: r.top + r.height * 0.3, caption: r.bottom + 30 };
+    });
+    row("the carousel is as wide as the window", `0, ${width}`, `${view.left}, ${view.width}`);
+    const hover = async (at, y = view.y) => {
+      await p.mouse.move(view.left + view.width * at, y);
       await settle(p);
       return cursor();
     };
-    await showSlide(p, 1);
-    let s = await compareState(p, 1);
-    const y = s.box.top + s.box.height * 0.3;
-    const right = s.box.left + s.box.width;
-    const band = Math.min(220, Math.max(120, s.box.width * 0.18));
-    row("compare at 50%", "ZOOM", await hover(s.box.left + s.box.width * 0.5, y));
-    row("compare just inside the right band", "NEXT →", await hover(right - band + 3, y));
-    row("compare just outside the right band", "ZOOM", await hover(right - band - 3, y));
-    row("compare just inside the left band", "← PREV", await hover(s.box.left + band - 3, y));
-    row("compare just outside the left band", "ZOOM", await hover(s.box.left + band + 3, y));
-    row("compare at 95%", "NEXT →", await hover(s.box.left + s.box.width * 0.95, y));
-    await p.mouse.click(s.box.left + s.box.width * 0.95, y);
-    await settle(p);
-    row("click at 95% is one step on", "dot 2, closed", await state());
-    await showSlide(p, 1);
-    row("compare at 5%", "← PREV", await hover(s.box.left + s.box.width * 0.05, y));
-    await p.mouse.click(s.box.left + s.box.width * 0.05, y);
-    await settle(p);
-    row("click at 5% is one step back", "dot 0, closed", await state());
-    // The first slide has nothing before it.
-    const first = await p.evaluate(() => {
-      const r = document.querySelector(".carousel .placeholder").getBoundingClientRect();
-      return { left: r.left, width: r.width, y: r.top + r.height * 0.3 };
-    });
-    row("first slide at 5%", "ZOOM", await hover(first.left + first.width * 0.05, first.y));
-    row("first slide at 95%", "NEXT →", await hover(first.left + first.width * 0.95, first.y));
-    // The bands are the slide's wherever the divider is, and the active slide
-    // has them short of its resting place or past it too (POR-72).
-    for (const to of [20, 80, 50]) {
-      for (const off of [0, -150, 150]) {
-        for (const [at, label, dot] of [[0.05, "← PREV", 0], [0.95, "NEXT →", 2]]) {
-          await showSlide(p, 1);
-          await p.evaluate(({ to, off }) => {
-            const c = document.querySelector(".carousel");
-            setCompare(c.querySelector(".slide[data-compare] .placeholder"), to, false);
-            c.style.scrollSnapType = "none";
-            c.scrollTo({ left: c.scrollLeft + off, behavior: "instant" });
-          }, { to, off });
-          await settle(p);
-          const b = (await compareState(p, 1)).box;
-          const x = b.left + b.width * at;
-          if (x < width) {
-            const name = `divider ${to}%, ${off}px off rest, at ${at * 100}%`;
-            row(`${name}: active`, "dot 1, closed", await state());
-            row(name, label, await hover(x, y));
-            await p.mouse.click(x, y);
-            await settle(p);
-            // Off rest, the band towards the resting place finishes that step.
-            const finishes = off !== 0 && off < 0 === at > 0.5;
-            row(`${name}: click`, `dot ${finishes ? 1 : dot}, closed`, await state());
-          }
-          await p.evaluate(() => {
-            document.querySelector(".carousel").style.scrollSnapType = "";
-          });
-        }
-      }
-    }
-    // The same on the slides after it.
-    for (const i of [2, 3]) {
-      for (const [at, label, dot] of [[0.05, "← PREV", i - 1], [0.95, "NEXT →", i + 1]]) {
-        await showSlide(p, i);
-        const b = await p.evaluate((i) => {
-          const r = document.querySelector(".carousel").querySelectorAll(".slide")[i].getBoundingClientRect();
-          return { left: r.left, width: r.width };
-        }, i);
-        row(`slide ${i + 1} at ${at * 100}%`, label, await hover(b.left + b.width * at, y));
-        await p.mouse.click(b.left + b.width * at, y);
+    const click = async (at) => {
+      await p.mouse.click(view.left + view.width * at, view.y);
+      await settle(p);
+      const now = await state();
+      if (now.endsWith("open")) {
+        await p.keyboard.press("Escape");
+        await p.waitForFunction(() => !document.querySelector(".lightbox").open);
+        // Its close handler puts the carousel back on the slide; let it finish.
         await settle(p);
-        row(`slide ${i + 1}, click at ${at * 100}%`, `dot ${dot}, closed`, await state());
+        await p.waitForTimeout(100);
       }
+      return now;
+    };
+    const last = await p.evaluate(() => [...document.querySelectorAll(".carousel-dots")[0].children].findLastIndex((d) => !d.hidden));
+    row("slide 1 at 10%", "ZOOM", await hover(0.1));
+    // At 2560 the middle is the gap between slides 1 and 2: nothing.
+    row("slide 1 at 50%", width === 2560 ? "no disc" : "ZOOM", await hover(0.5));
+    row("slide 1 at 76.5%", "ZOOM", await hover(0.765));
+    row("slide 1 at 77.5%", NEXT, await hover(0.775));
+    row("slide 1 at 90%", NEXT, await hover(0.9));
+    row("under the pictures at 90%", "no disc", await hover(0.9, view.caption));
+    row("slide 1, click at 10%", "dot 0, open", await click(0.1));
+    row("slide 1, click at 50%", width === 2560 ? "dot 0, closed" : "dot 0, open", await click(0.5));
+    for (let i = 0; i < last; i += 1) {
+      await showSlide(p, i);
+      row(`slide ${i + 1}, at 90%`, NEXT, await hover(0.9));
+      row(`slide ${i + 1}, click at 90%`, `dot ${i + 1}, closed`, await click(0.9));
+      row(`slide ${i + 2}, at 10%`, PREV, await hover(0.1));
+      row(`slide ${i + 2}, at 22.5%`, PREV, await hover(0.225));
+      row(`slide ${i + 2}, at 23.5%`, "ZOOM", await hover(0.235).then((c) => (c === "no disc" ? "ZOOM" : c)));
+      row(`slide ${i + 2}, at 40%`, "ZOOM", await hover(0.4));
+      row(`slide ${i + 2}, click at 10%`, `dot ${i}, closed`, await click(0.1));
     }
-    // The handle, dragged into each band and out again.
+    await showSlide(p, last);
+    row("last slide at 90%", "ZOOM", await hover(0.9));
+    row("last slide, click at 90%", `dot ${last}, open`, await click(0.9));
+    // A gap between two slides inside a band is the band too.
     await showSlide(p, 1);
-    for (const to of [95, 5, 50]) {
-      s = await compareState(p, 1);
+    const gap = await p.evaluate(() => {
+      const c = document.querySelector(".carousel");
+      const view = c.getBoundingClientRect();
+      for (const el of c.querySelectorAll(".placeholder")) {
+        const x = el.getBoundingClientRect().right + 10;
+        if (x > 0 && x < view.width * 0.22) return x / view.width;
+        if (x > view.width * 0.78 && x < view.width) return x / view.width;
+      }
+      return null;
+    });
+    if (gap !== null) row("gap inside a band", gap > 0.5 ? NEXT : PREV, await hover(gap));
+    // The compare handle wins inside a band: it drags and steps nothing.
+    for (const at of [0.85, 0.15, 0.5]) {
+      let s = await compareState(p, 1);
+      // Kept 30px inside the slide, which cuts the handle off at its edge: at 1920
+      // that is still inside both bands.
+      const x = Math.min(s.box.left + s.box.width - 30, Math.max(s.box.left + 30, view.width * at));
       await p.mouse.move(s.handle.x, s.handle.y);
       await p.mouse.down();
-      await p.mouse.move(s.box.left + (s.box.width * to) / 100, s.handle.y, { steps: 6 });
+      await p.mouse.move(x, s.handle.y, { steps: 6 });
       await settle(p);
-      row(`handle held at ${to}%`, "no disc", await cursor());
+      row(`handle held at ${at * 100}%`, "no disc", await cursor());
       await p.mouse.up();
       await settle(p);
       s = await compareState(p, 1);
-      flag(`edge band @${width}: the handle drags to ${to}%`, String(to), s.value, Math.abs(s.value - to) <= 1);
-      row(`that drag (${to}%) steps and opens nothing`, "dot 1, closed", await state());
-      row(`handle hovered at ${to}%`, "no disc", await hover(s.handle.x, s.handle.y));
-      const native = await p.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)).cursor, s.handle);
-      row(`native cursor there (${to}%)`, "ew-resize", native);
+      flag(`screen band @${width}: the handle follows to ${at * 100}%`, fmt(x), fmt(s.handle.x), Math.abs(s.handle.x - x) <= 2);
+      await p.mouse.move(s.handle.x, s.handle.y);
+      await settle(p);
+      row(`handle hovered at ${at * 100}%`, "no disc", await cursor());
+      row(`native cursor there (${at * 100}%)`, "ew-resize", await p.evaluate(({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        return el ? getComputedStyle(el).cursor : `nothing at ${x}, ${y}`;
+      }, s.handle));
       await p.mouse.click(s.handle.x, s.handle.y);
       await settle(p);
-      row(`click on the handle at ${to}%`, "dot 1, closed", await state());
+      row(`click on the handle at ${at * 100}%`, "dot 1, closed", await state());
     }
+    // Enter opens the slide even with the pointer left in a band.
+    await hover(0.9);
+    await p.evaluate(() => document.querySelector(".carousel").querySelectorAll(".slide")[1].focus({ preventScroll: true }));
+    await p.keyboard.press("Enter");
+    await settle(p);
+    row("Enter with the pointer in a band", "dot 1, open", await state());
+    await p.context().close();
+  }
+
+  // Narrow windows and touch: no bands, no round cursor; a drag or swipe steps.
+  for (const [name, options] of [
+    ["mouse @375", { viewport: { width: 375, height: 812 } }],
+    ["mouse @899", { viewport: { width: 899, height: 800 } }],
+    ["touch @375", { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }],
+    ["touch @1180", { viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true }],
+  ]) {
+    const p = await openCarouselPage({ ...options, reducedMotion: "reduce" });
+    const { width } = options.viewport;
+    const y = await p.evaluate(() => {
+      const r = document.querySelector(".carousel .placeholder").getBoundingClientRect();
+      return r.top + r.height * 0.3;
+    });
+    const noDisc = async (what) => {
+      const { visible } = await labelState(p);
+      flag(`no bands, ${name}: ${what}`, "no disc", visible ? "disc" : "no disc", !visible);
+    };
+    for (const at of options.hasTouch ? [] : [0.1, 0.5, 0.9]) {
+      await p.mouse.move(width * at, y);
+      await settle(p);
+      await noDisc(`at ${at * 100}%`);
+    }
+    const from = width * 0.8;
+    const to = width * 0.1;
+    if (options.hasTouch) {
+      const cdp = await p.context().newCDPSession(p);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
+      for (let k = 1; k <= 6; k += 1) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from + ((to - from) * k) / 6, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await p.mouse.move(from, y);
+      await p.mouse.down();
+      await p.mouse.move(to, y, { steps: 6 });
+      await p.mouse.up();
+    }
+    await p.waitForTimeout(800);
+    await noDisc("after the swipe");
+    const dot = await activeDot(p);
+    const open = (await lightboxState(p)).open;
+    flag(`no bands, ${name}: a swipe is one step`, "dot 1, closed", `dot ${dot}, ${open ? "open" : "closed"}`, dot === 1 && !open);
+    const box = (await compareState(p, 1)).box;
+    const x = Math.min(width, box.left + box.width) - 30;
+    if (options.hasTouch) await p.touchscreen.tap(x, y);
+    else await p.mouse.click(x, y);
+    await settle(p);
+    const lb = await lightboxState(p);
+    flag(`no bands, ${name}: a tap near the edge of the slide opens it`, `open ${BOARD}`, `${lb.open ? "open" : "closed"} ${lb.eyebrow}`, lb.open && lb.eyebrow === BOARD);
     await p.context().close();
   }
 
@@ -1690,9 +1679,11 @@ try {
     const accent = theme === "dark" ? "rgb(255, 175, 46)" : "rgb(255, 138, 0)";
     flag(`carousel ${tag}: theme`, theme, await p.evaluate(() => document.documentElement.dataset.theme), (await p.evaluate(() => document.documentElement.dataset.theme)) === theme);
 
-    // Next, then back.
-    await hoverSlide(p, 1);
+    // Next, then back: the bands, so not at 375 (POR-72).
     let label = await labelState(p);
+    if (width !== 375) {
+    await hoverSlide(p, 1);
+    label = await labelState(p);
     flag(`cursor ${tag}: partial slide on the right reads NEXT`, "NEXT → visible", `${label.text} ${label.visible ? "visible" : "hidden"}`, label.text === "NEXT →" && label.visible);
     flag(`cursor ${tag}: pill in --accent`, accent, label.bg, label.bg === accent);
     flag(`cursor ${tag}: dark text`, "rgb(22, 21, 20)", label.color, label.color === "rgb(22, 21, 20)");
@@ -1704,11 +1695,9 @@ try {
     flag(`cursor ${tag}: native cursor hidden over slides`, "none", hidden, hidden === "none");
     await clickSlide(p, 1);
     flag(`click ${tag}: partial next slide moves the dot by 1`, 1, await activeDot(p), (await activeDot(p)) === 1);
-    await clickSlide(p, 2);
+    await p.mouse.click(width * 0.9, (await slidePoint(p, 1)).y);
+    await settle(p);
     flag(`click ${tag}: the third slide moves the dot to it`, 2, await activeDot(p), (await activeDot(p)) === 2);
-    // At 375 the demo slide (POR-46) is one more step: the end of the scroll,
-    // where the slide before shows a sliver on the left.
-    if (width === 375) for (const i of [3, 4, 5]) await clickSlide(p, i);
     const atEnd = await activeDot(p);
     const prevPoint = await hoverSlide(p, atEnd - 1);
     label = await labelState(p);
@@ -1716,6 +1705,7 @@ try {
     flag(`cursor ${tag}: PREV pill stays inside the window`, `0 … ${width}`, `${fmt(label.left)} … ${fmt(label.right)}`, label.left >= 0 && label.right <= width);
     await clickSlide(p, atEnd - 1);
     flag(`click ${tag}: partial previous slide moves the dot back by 1`, atEnd - 1, await activeDot(p), (await activeDot(p)) === atEnd - 1);
+    }
     await p.evaluate(() => document.querySelectorAll(".carousel-dots")[0].children[0].click());
     await settle(p);
 
@@ -1917,7 +1907,7 @@ try {
       big.alt = "Test image";
       next.replaceChildren(big);
     });
-    await clickSlide(p, 1, 1);
+    await p.evaluate(() => document.querySelectorAll(".carousel-dots")[1].children[1].click());
     await settle(p);
     await clickSlide(p, 1, 1);
     const image = await p.evaluate(() => {
@@ -2052,7 +2042,7 @@ try {
 
   // A click in mid-step is still a step: nothing opens before the slide arrives.
   // The press is real; every frame of the step records what the pill says.
-  for (const [width, height] of [[1920, 1080], [375, 812]]) {
+  for (const [width, height] of [[1920, 1080], [1440, 900]]) {
     const tag = `@${width}`;
     const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "no-preference" });
     const at = await p.evaluate(() => {
@@ -2060,11 +2050,10 @@ try {
       const slide = c.querySelectorAll(".slide")[1];
       const pad = parseFloat(getComputedStyle(c).paddingLeft);
       const r = slide.querySelector(".placeholder").getBoundingClientRect();
-      const end = Math.min(innerWidth, r.right);
       return {
-        x: Math.min(r.left + 100, (r.left + end) / 2),
+        x: innerWidth * 0.9,
         y: r.top + r.height / 2,
-        rest: Math.min(slide.offsetLeft - c.offsetLeft - pad, c.scrollWidth - c.clientWidth),
+        rest: Math.min(slide.offsetLeft - c.offsetLeft - pad - parseFloat(getComputedStyle(slide).scrollMarginLeft), c.scrollWidth - c.clientWidth),
       };
     });
     await p.mouse.move(at.x, at.y);
@@ -2075,7 +2064,7 @@ try {
       window.__step = { frames: [], press: null };
       c.addEventListener("pointerdown", () => { window.__step.press = c.scrollLeft; }, true);
       const read = () => {
-        window.__step.frames.push({ left: c.scrollLeft, text: label.textContent });
+        window.__step.frames.push({ left: c.scrollLeft, text: label.dataset.label });
         requestAnimationFrame(read);
       };
       read();
@@ -2197,7 +2186,7 @@ try {
     }
   }
 
-  // Touch: no pill; a tap does what a click does.
+  // Touch: no pill; a tap opens the slide it lands on, only a swipe steps (POR-72).
   {
     const p = await openCarouselPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
     const fine = await p.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
@@ -2205,7 +2194,10 @@ try {
     const a = await slidePoint(p, 1);
     await p.touchscreen.tap(a.x, a.y);
     await settle(p);
-    flag("touch @375: tap on the partial slide moves the dot", 1, await activeDot(p), (await activeDot(p)) === 1);
+    const peek = await lightboxState(p);
+    flag("touch @375: tap on the partial slide opens it", `open ${BOARD}`, `${peek.open ? "open" : "closed"} ${peek.eyebrow}`, peek.open && peek.eyebrow === BOARD);
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(100);
     flag("touch @375: no pill", "hidden", (await labelState(p)).visible ? "visible" : "hidden", !(await labelState(p)).visible);
     // The first slide is the video (POR-49, first since POR-51): a tap opens it
     // like any screen (POR-56).

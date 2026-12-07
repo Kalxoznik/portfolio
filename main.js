@@ -1422,6 +1422,11 @@ if (demo && !embedded) {
   }
 }
 
+// The carousel's NEXT / PREV bands, a share of its width on each side, and where
+// they and the round cursor work: a mouse, and not on a narrow screen (POR-72).
+const BAND = 0.23;
+const bandMedia = window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 900px)");
+
 document.querySelectorAll(".case").forEach((caseEl) => {
   const scroller = caseEl.querySelector(".carousel");
   const slides = [...caseEl.querySelectorAll(".slide")];
@@ -1492,7 +1497,9 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   scroller.addEventListener("click", (event) => {
     const slide = event.target.closest(".placeholder")?.closest(".slide") || pressedSlide;
     pressedSlide = null;
-    if (slide) activateSlide(slide);
+    const step = bandStep();
+    if (step) goTo(stopBeside(step));
+    else if (slide) activateSlide(slide);
   });
 
   function slideScrollLeft(slide) {
@@ -1564,62 +1571,33 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     return Math.abs(scroller.scrollLeft - restingScrollLeft(slide)) <= 8;
   }
 
-  // A slide cut by the carousel's edge is a step towards it; a whole one opens.
-  // In mid-step nothing opens yet, even a slide that already shows whole.
-  function slideZone(slide) {
-    const box = slide.getBoundingClientRect();
+  // Two bands fixed to the screen (POR-72): the left and right 23% of the
+  // carousel's visible width, as tall as the pictures, step back and forward,
+  // whatever lies under the pointer there. A band with nowhere to go is like the
+  // rest, where a slide opens. A press without a pointer position (keyboard,
+  // touch) or on a narrow screen has no bands.
+  function bandStep() {
+    if (pointerX === null || !bandMedia.matches) return 0;
     const view = scroller.getBoundingClientRect();
-    const whole = box.left >= view.left - 1 && box.right <= view.right + 1;
-    // The demo slide opens the demo from wherever it stands, like its button.
-    if (slide.hasAttribute("data-demo")) return "demo";
-    // The slide the dot is on has its edge bands in mid-step too, before it is
-    // quite at rest (POR-72): its left never reads NEXT. The band on the way it
-    // is moving only finishes that step, so a quick second click skips nothing.
-    if (slide === slides[nearestIndex()]) {
-      const edge = edgeZone(slide, box);
-      const onward = restingScrollLeft(slide) > scroller.scrollLeft ? "step-next" : "step-prev";
-      if (edge) return edge === onward && !hasArrived(slide) ? edge.replace("step-", "") : edge;
-    }
-    // A compare slide opens only as the slide in place (POR-70): on a wide screen
-    // it shows whole beside the first one, and is still a step.
-    if (slide.hasAttribute("data-compare") && !hasArrived(slide)) {
-      return restingScrollLeft(slide) > scroller.scrollLeft ? "next" : "prev";
-    }
-    if (hasArrived(slide) || (whole && slides.some(hasArrived))) {
-      const edge = edgeZone(slide, box);
-      if (edge) return edge;
-      return "zoom";
-    }
-    return box.left > view.left ? "next" : "prev";
+    const row = slides[0].querySelector(".placeholder").getBoundingClientRect();
+    if (pointerY < row.top || pointerY > row.bottom) return 0;
+    const at = (pointerX - view.left) / view.width;
+    const direction = at >= 1 - BAND ? 1 : at <= BAND ? -1 : 0;
+    return direction && stopBeside(direction) !== -1 ? direction : 0;
   }
 
-  // The slide in place has three zones (POR-49, POR-52): a band along its left
-  // and right edges steps to the neighbours (when there are any), the middle
-  // opens it large. A press without a pointer position (keyboard, touch) is the
-  // middle. A compare slide is the same (POR-71); its handle keeps its own presses.
   function videoOf(slide) {
     return slide.querySelector(".placeholder video");
   }
 
-  function edgeZone(slide, box) {
-    if (pointerX === null || !fineHover.matches) return null;
-    const index = slides.indexOf(slide);
-    const band = Math.min(220, Math.max(120, box.width * 0.18));
-    // A step only while there is somewhere to go that way: on a wide screen the
-    // second slide shows whole beside the first, and its left band has no
-    // step back to offer, so it opens the picture like the middle does.
-    if (pointerX < box.left + band && index > 0 && stopBeside(-1) !== -1) return "step-prev";
-    if (pointerX > box.right - band && index < slides.length - 1 && stopBeside(1) !== -1) return "step-next";
-    return null;
-  }
-
   // The nearest resting place before (-1) or after (1) where the carousel
-  // stands now, as a slide index; -1 when there is none.
+  // stands now, as a slide index; -1 when there is none. The tolerance is
+  // hasArrived's: a press that nudged the slide still steps on from it.
   function stopBeside(direction) {
     const left = scroller.scrollLeft;
-    if (direction > 0) return slides.findIndex((slide) => restingScrollLeft(slide) > left + 1);
+    if (direction > 0) return slides.findIndex((slide) => restingScrollLeft(slide) > left + 8);
     for (let index = slides.length - 1; index >= 0; index -= 1) {
-      if (restingScrollLeft(slides[index]) < left - 1) return index;
+      if (restingScrollLeft(slides[index]) < left - 8) return index;
     }
     return -1;
   }
@@ -1685,17 +1663,10 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     }, { passive: true });
   }
 
+  // The demo slide opens the demo from wherever it stands, like its button.
   function activateSlide(slide) {
-    const zone = slideZone(slide);
-    if (zone === "next" || zone === "prev") {
-      goTo(slides.indexOf(slide));
-    } else if (zone === "step-next" || zone === "step-prev") {
-      goTo(stopBeside(zone === "step-next" ? 1 : -1));
-    } else if (zone === "demo") {
-      openDemo(caseEl.dataset.case);
-    } else {
-      zoomSlide(slide);
-    }
+    if (slide.hasAttribute("data-demo")) openDemo(caseEl.dataset.case);
+    else zoomSlide(slide);
   }
 
   function zoomSlide(slide) {
@@ -1712,14 +1683,16 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   // Read from the point, not the event: under pointer capture every move
   // targets the carousel, and a scroll changes the zone under a still pointer.
   function refreshCursor() {
-    if (pointerX === null || !fineHover.matches) return;
-    // The round cursor belongs to the picture, not to the caption under it.
+    if (pointerX === null) return;
+    // The round cursor belongs to the bands and the pictures, not to the captions.
     // Over a compare handle the native cursor says it can be dragged (POR-54).
     const hit = document.elementFromPoint(pointerX, pointerY);
-    const over = hit?.closest(".compare-handle") ? null : hit?.closest(".placeholder")?.closest(".slide");
-    const slide = slides.includes(over) && !(dragging && moved) ? over : null;
-    scroller.classList.toggle("has-cursor-label", !!slide);
-    if (slide) showCursorLabel(CURSOR_TEXT[slideZone(slide).replace("step-", "")], pointerX, pointerY);
+    const off = !bandMedia.matches || (dragging && moved) || !scroller.contains(hit) || hit.closest(".compare-handle");
+    const step = off ? 0 : bandStep();
+    const slide = off ? null : hit.closest(".placeholder")?.closest(".slide");
+    const zone = step ? (step > 0 ? "next" : "prev") : slide && (slide.hasAttribute("data-demo") ? "demo" : "zoom");
+    scroller.classList.toggle("has-cursor-label", !!zone);
+    if (zone) showCursorLabel(CURSOR_TEXT[zone], pointerX, pointerY);
     else hideCursorLabel();
   }
 
@@ -1740,6 +1713,7 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   scroller.addEventListener("pointermove", trackPointer);
   scroller.addEventListener("pointerleave", leaveCursor);
   root.addEventListener("mouseleave", leaveCursor);
+  bandMedia.addEventListener("change", leaveCursor);
   // The dots first: they say whether a compare handle takes the pointer.
   scroller.addEventListener("scroll", syncDots, { passive: true });
   scroller.addEventListener("scroll", refreshCursor, { passive: true });
@@ -1761,13 +1735,10 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   });
 
   scroller.addEventListener("keydown", (event) => {
-    // On a video slide Enter opens it large like any screen, Space pauses and
-    // plays it.
+    // Enter opens the slide; on a video slide Space pauses and plays it.
     if (event.key === "Enter" && slides.includes(event.target)) {
       event.preventDefault();
-      const zone = slideZone(event.target);
-      if (videoOf(event.target) && zone !== "next" && zone !== "prev") zoomSlide(event.target);
-      else activateSlide(event.target);
+      activateSlide(event.target);
       return;
     }
     if (event.key === " " && slides.includes(event.target) && videoOf(event.target)) {
