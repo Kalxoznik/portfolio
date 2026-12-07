@@ -1538,6 +1538,51 @@ try {
     });
     row("first slide at 5%", "ZOOM", await hover(first.left + first.width * 0.05, first.y));
     row("first slide at 95%", "NEXT →", await hover(first.left + first.width * 0.95, first.y));
+    // The bands are the slide's wherever the divider is, and the active slide
+    // has them short of its resting place or past it too (POR-72).
+    for (const to of [20, 80, 50]) {
+      for (const off of [0, -150, 150]) {
+        for (const [at, label, dot] of [[0.05, "← PREV", 0], [0.95, "NEXT →", 2]]) {
+          await showSlide(p, 1);
+          await p.evaluate(({ to, off }) => {
+            const c = document.querySelector(".carousel");
+            setCompare(c.querySelector(".slide[data-compare] .placeholder"), to, false);
+            c.style.scrollSnapType = "none";
+            c.scrollTo({ left: c.scrollLeft + off, behavior: "instant" });
+          }, { to, off });
+          await settle(p);
+          const b = (await compareState(p, 1)).box;
+          const x = b.left + b.width * at;
+          if (x < width) {
+            const name = `divider ${to}%, ${off}px off rest, at ${at * 100}%`;
+            row(`${name}: active`, "dot 1, closed", await state());
+            row(name, label, await hover(x, y));
+            await p.mouse.click(x, y);
+            await settle(p);
+            // Off rest, the band towards the resting place finishes that step.
+            const finishes = off !== 0 && off < 0 === at > 0.5;
+            row(`${name}: click`, `dot ${finishes ? 1 : dot}, closed`, await state());
+          }
+          await p.evaluate(() => {
+            document.querySelector(".carousel").style.scrollSnapType = "";
+          });
+        }
+      }
+    }
+    // The same on the slides after it.
+    for (const i of [2, 3]) {
+      for (const [at, label, dot] of [[0.05, "← PREV", i - 1], [0.95, "NEXT →", i + 1]]) {
+        await showSlide(p, i);
+        const b = await p.evaluate((i) => {
+          const r = document.querySelector(".carousel").querySelectorAll(".slide")[i].getBoundingClientRect();
+          return { left: r.left, width: r.width };
+        }, i);
+        row(`slide ${i + 1} at ${at * 100}%`, label, await hover(b.left + b.width * at, y));
+        await p.mouse.click(b.left + b.width * at, y);
+        await settle(p);
+        row(`slide ${i + 1}, click at ${at * 100}%`, `dot ${dot}, closed`, await state());
+      }
+    }
     // The handle, dragged into each band and out again.
     await showSlide(p, 1);
     for (const to of [95, 5, 50]) {

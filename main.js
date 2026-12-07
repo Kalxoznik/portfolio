@@ -1572,6 +1572,14 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     const whole = box.left >= view.left - 1 && box.right <= view.right + 1;
     // The demo slide opens the demo from wherever it stands, like its button.
     if (slide.hasAttribute("data-demo")) return "demo";
+    // The slide the dot is on has its edge bands in mid-step too, before it is
+    // quite at rest (POR-72): its left never reads NEXT. The band on the way it
+    // is moving only finishes that step, so a quick second click skips nothing.
+    if (slide === slides[nearestIndex()]) {
+      const edge = edgeZone(slide, box);
+      const onward = restingScrollLeft(slide) > scroller.scrollLeft ? "step-next" : "step-prev";
+      if (edge) return edge === onward && !hasArrived(slide) ? edge.replace("step-", "") : edge;
+    }
     // A compare slide opens only as the slide in place (POR-70): on a wide screen
     // it shows whole beside the first one, and is still a step.
     if (slide.hasAttribute("data-compare") && !hasArrived(slide)) {
