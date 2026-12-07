@@ -1552,6 +1552,7 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     slides.forEach((slide, index) => {
       slide.tabIndex = index === current ? 0 : -1;
       // A compare handle is a stop only on the slide in place, after the slide.
+      // Elsewhere styles.css lets the pointer through to the picture (POR-70).
       slide.querySelectorAll(".compare-handle").forEach((handle) => {
         handle.tabIndex = slide.tabIndex;
       });
@@ -1571,6 +1572,11 @@ document.querySelectorAll(".case").forEach((caseEl) => {
     const whole = box.left >= view.left - 1 && box.right <= view.right + 1;
     // The demo slide opens the demo from wherever it stands, like its button.
     if (slide.hasAttribute("data-demo")) return "demo";
+    // A compare slide opens only as the slide in place (POR-70): on a wide screen
+    // it shows whole beside the first one, and is still a step.
+    if (slide.hasAttribute("data-compare") && !hasArrived(slide)) {
+      return restingScrollLeft(slide) > scroller.scrollLeft ? "next" : "prev";
+    }
     if (hasArrived(slide) || (whole && slides.some(hasArrived))) {
       const edge = edgeZone(slide, box);
       if (edge) return edge;
@@ -1726,6 +1732,8 @@ document.querySelectorAll(".case").forEach((caseEl) => {
   scroller.addEventListener("pointermove", trackPointer);
   scroller.addEventListener("pointerleave", leaveCursor);
   root.addEventListener("mouseleave", leaveCursor);
+  // The dots first: they say whether a compare handle takes the pointer.
+  scroller.addEventListener("scroll", syncDots, { passive: true });
   scroller.addEventListener("scroll", refreshCursor, { passive: true });
 
   function goTo(index) {
@@ -1739,8 +1747,6 @@ document.querySelectorAll(".case").forEach((caseEl) => {
 
   layoutStops();
   new ResizeObserver(layoutStops).observe(scroller);
-
-  scroller.addEventListener("scroll", syncDots, { passive: true });
 
   dots.forEach((dot, index) => {
     dot.addEventListener("click", () => goTo(index));

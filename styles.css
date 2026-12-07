@@ -619,6 +619,12 @@ a {
   backdrop-filter: blur(6px);
 }
 
+/* On a slide that is not in place the handle is part of the picture: a press on
+   it steps to the slide (POR-70). main.js sets the tabindex. */
+.carousel .compare-handle[tabindex="-1"] {
+  pointer-events: none;
+}
+
 .compare-handle svg {
   width: 24px;
   height: 24px;

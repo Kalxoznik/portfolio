@@ -1432,6 +1432,68 @@ try {
     await p.context().close();
   }
 
+  // The compare slide beside the one in place is a step, handle and all; in
+  // place it opens and its handle drags (POR-70). At 2560 it shows whole beside
+  // the video; at 1440 its handle is out of the window until it is in place.
+  for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1440]]) {
+    const p = await openCarouselPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    const cursor = () =>
+      p.evaluate(() => {
+        const el = document.querySelector(".cursor-label");
+        return el.classList.contains("is-visible") ? el.dataset.label : "no disc";
+      });
+    const row = (name, expected, actual) => flag(`compare step @${width}: ${name}`, expected, actual, actual === expected);
+    const state = async () => `dot ${await activeDot(p)}, ${(await lightboxState(p)).open ? "open" : "closed"}`;
+    const first = await compareState(p, 1);
+    const shown = Math.min(width, first.box.left + first.box.width) - first.box.left;
+    const spots = [0.1, 0.5, 0.9].map((at) => [`picture ${at * 100}%`, first.box.left + shown * at, first.box.top + first.box.height * 0.3]);
+    const handleShows = first.handle.x < width - 5;
+    if (handleShows) spots.push(["handle", first.handle.x, first.handle.y]);
+    for (const [name, x, y] of spots) {
+      await p.mouse.move(x, y);
+      await settle(p);
+      row(`beside the video, ${name}`, "NEXT →", await cursor());
+      await p.mouse.click(x, y);
+      await settle(p);
+      row(`click there (${name}) is one step`, "dot 1, closed", await state());
+      if ((await lightboxState(p)).open) await p.keyboard.press("Escape");
+      await showSlide(p, 0);
+    }
+    if (handleShows) {
+      await p.mouse.move(first.handle.x, first.handle.y);
+      await p.mouse.down();
+      await p.mouse.move(first.handle.x - 100, first.handle.y, { steps: 4 });
+      await p.mouse.up();
+      await settle(p);
+      row("beside the video, the handle does not drag", "50", String((await compareState(p, 1)).value));
+    }
+    // From the slide after it, the part on the left is the way back.
+    await showSlide(p, 2);
+    await hoverSlide(p, 1);
+    row("left of the slide in place", "← PREV", await cursor());
+    await clickSlide(p, 1);
+    row("click on the left is one step back", "dot 1, closed", await state());
+    // In place: the picture zooms, the handle has no disc and drags.
+    const s = await compareState(p, 1);
+    await p.mouse.move(s.handle.x - s.box.width * 0.2, s.handle.y);
+    await settle(p);
+    row("in place, on the picture", "ZOOM", await cursor());
+    await p.mouse.move(s.handle.x, s.handle.y);
+    await settle(p);
+    row("in place, on the handle", "no disc", await cursor());
+    await p.mouse.down();
+    await p.mouse.move(s.handle.x - s.box.width * 0.3, s.handle.y, { steps: 6 });
+    await p.mouse.up();
+    await settle(p);
+    const dragged = (await compareState(p, 1)).value;
+    flag(`compare step @${width}: in place, the handle drags`, "20", dragged, Math.abs(dragged - 20) <= 1);
+    row("the drag leaves the slide in place", "dot 1, closed", await state());
+    await p.mouse.click(s.box.left + s.box.width * 0.5, s.box.top + s.box.height * 0.3);
+    await settle(p);
+    row("in place, a click on the picture", "dot 1, open", await state());
+    await p.context().close();
+  }
+
   // At rest slides 2 and 3 are whole in the window at every desktop width,
   // the compare slide's labels with them.
   for (const width of [1920, 1540, 1512, 1440, 1280, 1201, 1081]) {
