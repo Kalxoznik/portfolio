@@ -67,6 +67,7 @@ export function parseRange(header, size) {
     start = Number(m[1]);
     end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
   }
+  if (m[1] !== '' && m[2] !== '' && Number(m[1]) > Number(m[2])) return null; // reversed: ignore the header
   if (start >= size || start > end) return 'bad';
   return { start, end };
 }
@@ -161,6 +162,9 @@ export function createPortal({
     if (limiter.isBlocked(key, now())) {
       return sendPage(res, 429, loginPage(slug, 'Too many attempts. Try again in a few minutes.'), { 'Retry-After': '900' });
     }
+    // Count the try now, before any await, so parallel tries cannot all pass
+    // the check above. A correct password resets the counter below.
+    limiter.fail(key, now());
     let form;
     try { form = await readForm(req); } catch (e) { return send(res, e.status || 400, 'Bad request', { 'Content-Type': 'text/plain' }); }
     const password = form.get('password') || '';
@@ -170,7 +174,6 @@ export function createPortal({
 
     const ok = client ? await verifyPassword(password, client.passwordHash) : await fakeVerify(password);
     if (!ok) {
-      limiter.fail(key, now());
       if (client) await store.log(slug, { event: 'login_failed', ip });
       // One message for "no such client" and "wrong password".
       return sendPage(res, 401, loginPage(slug, "That password didn't work."));

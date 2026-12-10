@@ -108,7 +108,7 @@ test('parseRange', () => {
   assert.deepEqual(parseRange('bytes=-100', 1000), { start: 900, end: 999 });
   assert.deepEqual(parseRange('bytes=500-5000', 1000), { start: 500, end: 999 });
   assert.equal(parseRange('bytes=1000-', 1000), 'bad');
-  assert.equal(parseRange('bytes=5-2', 1000), 'bad');
+  assert.equal(parseRange('bytes=5-2', 1000), null);
   assert.equal(parseRange('bytes=0-1,5-6', 1000), null);
   assert.equal(parseRange(undefined, 1000), null);
 });
@@ -318,6 +318,17 @@ test('rate limit: 5 failures per IP+slug, then even the right password waits', a
   // the window passes
   clock += 16 * 60 * 1000;
   assert.equal((await post('/c/initech/login', { password: 'initech-pass' })).status, 303);
+  clock = Date.now();
+});
+
+test('rate limit: 10 parallel wrong tries get at most 5 x 401, the rest 429', async () => {
+  const res = await Promise.all(Array.from({ length: 10 }, (_, i) => post('/c/acme/login', { password: 'par' + i }, { 'X-Test': String(i) })));
+  const codes = res.map((r) => r.status);
+  assert.ok(codes.filter((c) => c === 401).length <= 5, codes.join());
+  assert.equal(codes.filter((c) => c === 429).length, 10 - codes.filter((c) => c === 401).length);
+  assert.equal((await post('/c/acme/login', { password: 'acme-pass' })).status, 429);
+  clock += 16 * 60 * 1000;
+  assert.equal((await post('/c/acme/login', { password: 'acme-pass' })).status, 303);
   clock = Date.now();
 });
 
