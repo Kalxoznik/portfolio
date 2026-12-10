@@ -6,6 +6,12 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test \"test/*.test.mjs\"",
-    "demo": "node scripts/make-demo.mjs"
+    "demo": "node scripts/make-demo.mjs",
+    "client:add": "node scripts/client.mjs add",
+    "client:list": "node scripts/client.mjs list",
+    "client:password": "node scripts/client.mjs password",
+    "client:revoke": "node scripts/client.mjs revoke",
+    "client:remove": "node scripts/client.mjs remove",
+    "client:log": "node scripts/client.mjs log"
   }
 }

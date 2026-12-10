@@ -89,7 +89,38 @@ A range request for a video seek is not logged again.
   `Referrer-Policy: no-referrer`, CSP (`default-src 'none'`; only own scripts and
   styles plus Google Fonts, like the site).
 
+## Client commands
+
+Run from `client-portal/`; with npm put `--` before the arguments.
+
+```sh
+npm run client:add -- acme "Acme rebrand" ~/Desktop/acme-files --note "Round 2" --days 30
+npm run client:list
+npm run client:password -- acme     # new password, old sessions stop working
+npm run client:revoke -- acme       # blocks the link and sessions, keeps the files
+npm run client:remove -- acme       # asks you to type the slug (--yes skips it)
+npm run client:log -- acme
+```
+
+- `client:add` copies the plain files of the folder (no subfolders, dotfiles or
+  symlinks; they are listed as skipped), writes `client.json` and prints the link and
+  the password **once**. Only the scrypt hash is stored. Send them in two messages.
+  Password: 4 random words + 3 digits (`river-amber-plum-tiger-482`, ~38 bits; the
+  login limit is 5 tries per 15 min and scrypt is slow).
+- `client:password` and `client:revoke` end sessions: the session carries a tag of
+  the password hash, and a revoked client (`revokedAt` in `client.json`) is treated
+  like an expired link. There is no un-revoke command: delete `revokedAt` by hand or
+  run `client:password` after removing it.
+- `PORTAL_BASE_URL` (default `https://maxshakurov.com`) sets the printed link.
+
+**Target.** `--local` (default) uses `PORTAL_DATA`. `--server` works on the server's
+data folder over ssh/rsync and needs `PORTAL_SSH_HOST` (a host alias from your
+`~/.ssh/config`) and `PORTAL_REMOTE_DATA` (absolute path of the data folder there).
+It pulls the client's `client.json`, changes it with the same code, and pushes it
+back (never `access.log`). **`--server` is implemented and unit-tested with a fake
+ssh/rsync only; it has not run against a real server** until the deploy card sets one up.
+
 ## Not here yet
 
-Reverse proxy, process manager and deploy come in a later card. Creating clients is
-`scripts/make-demo.mjs` for now (proper CLI scripts are the next card).
+Reverse proxy, process manager and deploy come in a later card. `scripts/make-demo.mjs`
+still makes the two demo clients.

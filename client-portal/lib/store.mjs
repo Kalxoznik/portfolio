@@ -46,6 +46,7 @@ export class Store {
   }
 
   static isExpired(client, now = Date.now()) {
+    if (client.revokedAt) return true; // client:revoke, treated like an expired link
     if (!client.expiresAt) return false;
     const t = Date.parse(client.expiresAt);
     return Number.isNaN(t) || t <= now; // an unreadable date fails closed
