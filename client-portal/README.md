@@ -119,6 +119,7 @@ data folder over ssh/rsync and needs `PORTAL_SSH_HOST` (a host alias from your
 It pulls the client's `client.json`, changes it with the same code, and pushes it
 back (never `access.log`). **`--server` is implemented and unit-tested with a fake
 ssh/rsync only; it has not run against a real server** until the deploy card sets one up.
+`client:list --server` does not pull `files/`, so it counts files from `client.json`.
 
 ## Not here yet
 

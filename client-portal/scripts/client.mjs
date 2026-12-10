@@ -70,7 +70,7 @@ async function main() {
       break;
     }
     case 'list': {
-      const rows = await on((store) => admin.listClients(store));
+      const rows = await on((store) => admin.listClients(store, Date.now(), { filesFromJson: Boolean(opt.server) }));
       console.log(admin.formatList(rows));
       break;
     }

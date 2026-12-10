@@ -114,7 +114,9 @@ export async function readLog(store, slug) {
   return out;
 }
 
-export async function listClients(store, now = Date.now()) {
+// filesFromJson: count client.files instead of reading files/ (the server list
+// is pulled without files/).
+export async function listClients(store, now = Date.now(), { filesFromJson = false } = {}) {
   let names;
   try { names = await readdir(path.join(store.dir, 'clients')); } catch { return []; }
   const rows = [];
@@ -125,7 +127,7 @@ export async function listClients(store, now = Date.now()) {
     rows.push({
       slug,
       title: c.title,
-      files: (await store.listFiles(c)).length,
+      files: filesFromJson ? (Array.isArray(c.files) ? c.files.length : 0) : (await store.listFiles(c)).length,
       createdAt: c.createdAt || null,
       expiresAt: c.expiresAt || null,
       lastVisit: await lastVisit(store, slug),

@@ -173,3 +173,14 @@ test('--server flow with a fake ssh/rsync: pulls, changes, pushes without access
   assert.ok(calls.some(([c, h, cmd]) => c === 'ssh' && h === 'portal' && /mkdir -p '\/srv\/p\/clients\/zed'/.test(cmd)));
   await assert.rejects(withRemote({ slug: '../x', env, exec }, async () => {}), /Bad slug/);
 });
+
+test('--server list counts files from client.json (files/ is not pulled)', async () => {
+  const env = { PORTAL_SSH_HOST: 'portal', PORTAL_REMOTE_DATA: '/srv/p' };
+  const rows = await withRemote({ env, exec: async () => {} }, async (s) => {
+    const dir = s.clientDir('remo');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'client.json'), JSON.stringify({ title: 'Remo', passwordHash: 'x', files: ['a', 'b'] }));
+    return admin.listClients(s, Date.now(), { filesFromJson: true });
+  });
+  assert.equal(rows.find((r) => r.slug === 'remo').files, 2);
+});
