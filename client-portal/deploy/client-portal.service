@@ -1,0 +1,41 @@
+[Unit]
+Description=Client portal (maxshakurov.com/c/)
+After=network.target
+
+[Service]
+User=portal
+Group=portal
+WorkingDirectory=/opt/client-portal/src/client-portal
+EnvironmentFile=/etc/client-portal.env
+Environment=NODE_ENV=production
+Environment=PORT=43200
+Environment=PORTAL_DATA=/var/lib/client-portal
+Environment=PORTAL_TRUST_PROXY=1
+Environment=PORTAL_ORIGIN=https://maxshakurov.com
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=3
+
+# Do not let the portal starve UX Generator on the same 2 GB / 2 vCPU server.
+Nice=10
+CPUQuota=50%
+MemoryMax=256M
+TasksMax=64
+
+# Sandbox: it only needs to read its code and write its data folder.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/client-portal
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

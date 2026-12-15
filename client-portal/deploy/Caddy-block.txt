@@ -1,0 +1,6 @@
+# Add INSIDE the existing `maxshakurov.com { ... }` site block, ABOVE the line that serves the static site.
+# Nothing else in the Caddyfile changes. UX Generator's block is not touched.
+
+	handle /c/* {
+		reverse_proxy 127.0.0.1:43200
+	}
