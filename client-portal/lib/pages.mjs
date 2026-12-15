@@ -76,7 +76,6 @@ export function loginPage(slug, error = '', greeting = '') {
       ${error ? `<p class="error" id="login-error" role="alert">${esc(error)}</p>` : ''}
       <button type="submit" class="btn primary block">Open ${ICON.arrow()}</button>
     </form>
-    <p class="help">Lost the password? <a href="mailto:max.shakurov@gmail.com">Ask Max</a></p>
   </section>
 </main>`,
   });
