@@ -2,7 +2,9 @@
   "name": "client-portal",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test \"test/*.test.mjs\"",
@@ -12,6 +14,7 @@
     "client:password": "node scripts/client.mjs password",
     "client:revoke": "node scripts/client.mjs revoke",
     "client:remove": "node scripts/client.mjs remove",
-    "client:log": "node scripts/client.mjs log"
+    "client:log": "node scripts/client.mjs log",
+    "deck:bundle": "node scripts/bundle-deck.mjs"
   }
 }

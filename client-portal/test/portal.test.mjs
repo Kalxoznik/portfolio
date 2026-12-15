@@ -372,3 +372,53 @@ test('static assets are served; unknown paths 404; other methods refused', async
   assert.equal((await fetch(`${base}/`)).status, 404);
   assert.equal((await fetch(`${base}/c/acme`, { method: 'DELETE' })).status, 405);
 });
+
+test('HTML deck: own sandboxed CSP, needs a session, cover is hidden from the list but served', async () => {
+  const c = path.join(dir, 'clients', 'acme', 'files');
+  await writeFile(path.join(c, 'My deck.html'), '<!DOCTYPE html><script>1</script>');
+  await writeFile(path.join(c, 'My deck.cover.png'), 'png');
+  const { cookie } = await login('acme', 'acme-pass');
+  const deny = await fetch(`${base}/c/acme/f/${encodeURIComponent('My deck.html')}`);
+  assert.equal(deny.status, 401);
+
+  const res = await fetch(`${base}/c/acme/f/${encodeURIComponent('My deck.html')}`, { headers: { cookie } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/html/);
+  const csp = res.headers.get('content-security-policy');
+  assert.match(csp, /sandbox allow-scripts/);
+  assert.match(csp, /connect-src 'none'/);
+  assert.match(csp, /form-action 'none'/);
+  assert.match(csp, /frame-ancestors 'self'/);
+  assert.doesNotMatch(csp, /allow-same-origin/);
+  assert.doesNotMatch(csp, /https?:/);
+  assert.match(res.headers.get('content-disposition'), /^inline/);
+
+  const cover = await fetch(`${base}/c/acme/f/${encodeURIComponent('My deck.cover.png')}`, { headers: { cookie } });
+  assert.equal(cover.status, 200);
+  const page = await (await fetch(`${base}/c/acme`, { headers: { cookie } })).text();
+  assert.match(page, /data-kind="deck"/);
+  assert.match(page, /My%20deck\.cover\.png/); // used as the cover image
+  assert.doesNotMatch(page, /data-name="My deck\.cover\.png"/); // but not listed as a file
+  assert.doesNotMatch(page, /Download PDF/); // no PDF yet: no download button for the deck
+
+  await writeFile(path.join(c, 'My deck.pdf'), '%PDF deck');
+  const withPdf = await (await fetch(`${base}/c/acme`, { headers: { cookie } })).text();
+  assert.match(withPdf, /href="\/c\/acme\/f\/My%20deck\.pdf\?download=1"[^>]*>Download PDF/);
+  assert.doesNotMatch(withPdf, /data-name="My deck\.pdf"/); // the deck's PDF is not listed twice
+  const pdf = await fetch(`${base}/c/acme/f/${encodeURIComponent('My deck.pdf')}?download=1`, { headers: { cookie } });
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get('content-disposition'), /^attachment/);
+});
+
+test('login greeting: ?hi=Name is shown, escaped, kept through a failed try, same for unknown slugs', async () => {
+  const known = await (await fetch(`${base}/c/acme?hi=Morya`)).text();
+  const unknown = await (await fetch(`${base}/c/nobody-here?hi=Morya`)).text();
+  assert.match(known, /Hi Morya, enter your password/);
+  assert.equal(known.replace(/acme/g, 'x'), unknown.replace(/nobody-here/g, 'x')); // nothing reveals the client
+  assert.match(known, /action="\/c\/acme\/login\?hi=Morya"/);
+  const evil = await (await fetch(`${base}/c/acme?hi=${encodeURIComponent('<script>alert(1)</script>')}`)).text();
+  assert.doesNotMatch(evil, /<script>alert/);
+  assert.match(evil, /<h1>Enter your password<\/h1>/);
+  const bad = await post('/c/acme/login?hi=Morya', { password: 'nope' });
+  assert.match(await bad.text(), /Hi Morya, enter your password/);
+});

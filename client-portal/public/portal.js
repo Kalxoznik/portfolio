@@ -10,6 +10,18 @@
     });
   }
 
+  var pw = document.getElementById("password");
+  var reveal = document.querySelector(".reveal");
+  if (pw && reveal) {
+    reveal.hidden = false;
+    reveal.addEventListener("click", function () {
+      var show = pw.type === "password";
+      pw.type = show ? "text" : "password";
+      reveal.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      pw.focus();
+    });
+  }
+
   var viewer = document.querySelector(".viewer");
   if (!viewer) return;
   var stage = viewer.querySelector(".viewer-stage");
@@ -19,6 +31,7 @@
 
   function close() {
     viewer.hidden = true;
+    viewer.classList.remove("is-deck");
     stage.textContent = "";
     document.body.classList.remove("viewing");
     if (opener) opener.focus();
@@ -30,7 +43,11 @@
     var el;
     if (kind === "image") { el = document.createElement("img"); el.alt = link.dataset.name; }
     else if (kind === "video") { el = document.createElement("video"); el.controls = true; el.autoplay = true; el.playsInline = true; }
-    else { el = document.createElement("iframe"); el.title = link.dataset.name; }
+    else {
+      el = document.createElement("iframe"); el.title = link.dataset.name;
+      if (kind === "deck") { el.setAttribute("allow", "fullscreen"); el.addEventListener("load", function () { try { el.focus(); } catch (e) {} }); }
+    }
+    viewer.classList.toggle("is-deck", kind === "deck");
     el.src = href;
     stage.textContent = "";
     stage.appendChild(el);

@@ -68,6 +68,7 @@ A range request for a video seek is not logged again.
 | | |
 |---|---|
 | `GET /c/<slug>` | Login page without a valid session, client page with one. |
+| `GET /c/<slug>?hi=Morya` | Same, and the login page greets "Hi Morya, enter your password". The name comes from the link (letters, spaces, `'`, `-`, up to 30), so it is the same for every slug and does not reveal whether a client exists. |
 | `POST /c/<slug>/login` | Checks the password, sets the cookie, redirects (303) to `/c/<slug>`. |
 | `POST /c/<slug>/logout` | Clears the cookie. |
 | `GET /c/<slug>/f/<file>` | The file, only with a session for that slug. Inline for PDF, images, video; `?download=1` for attachment. HTTP Range supported. |
@@ -86,8 +87,12 @@ A range request for a video seek is not logged again.
 - File names are checked against the real contents of `files/`; `..`, slashes,
   dotfiles and symlinks never match.
 - Headers: `X-Robots-Tag: noindex`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer`, CSP (`default-src 'none'`; only own scripts and
-  styles plus Google Fonts, like the site).
+  `Referrer-Policy: same-origin`, CSP (`default-src 'none'`; only own scripts and
+  styles plus Google Fonts, like the site). Served files get a CSP with no scripts at all.
+- HTML decks (below) are the one exception: they get their own CSP with `sandbox allow-scripts`
+  (no `allow-same-origin`): inline script and style only, `data:` images and fonts, no network
+  (`connect-src 'none'`), no forms, framed only by the portal. The deck runs in an opaque origin,
+  so it cannot read the portal's cookies, storage or pages.
 
 ## Client commands
 
@@ -120,6 +125,32 @@ It pulls the client's `client.json`, changes it with the same code, and pushes i
 back (never `access.log`). **`--server` is implemented and unit-tested with a fake
 ssh/rsync only; it has not run against a real server** until the deploy card sets one up.
 `client:list --server` does not pull `files/`, so it counts files from `client.json`.
+
+## Presentations (HTML decks)
+
+A deck is **one `.html` file** with everything inside it. Build it from a deck folder
+(`index.html` + `css/`, `js/`, `fonts/`, `assets/`):
+
+```sh
+npm run deck:bundle -- "<deck folder>" "<folder for the client>/My deck.html"
+```
+
+The bundler inlines CSS, scripts (moved to the end of `<body>`), fonts and images, and refuses
+anything that points to the network or outside the folder. Put the result into the client's
+folder (`client:add`) and it shows up as a **Presentation** card with an "Open presentation"
+button (full screen in the portal's viewer) and a download link.
+
+Cover: a file named `<deck name>.cover.png` (or `.jpg`, `.jpeg`, `.webp`) next to the deck is its
+cover image. It is used on the card and left out of the file list. Without one the card shows a
+gradient with the deck's name.
+
+Download: a file named `<deck name>.pdf` next to the deck is the deck's PDF. It gives the card a
+"Download PDF" button and is left out of the file list. Without one the card has no Download
+button (an HTML file is no use to a client). Made with `scripts/make-deck-pdf.py` (Python + Playwright): one page per slide,
+1920x1080, text stays text.
+
+Design: the login, file and error states are in the portfolio Figma file, section "Client portal"
+(frames "Portal / Login …" and "Portal / Files …").
 
 ## Not here yet
 

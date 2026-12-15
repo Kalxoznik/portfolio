@@ -15,7 +15,10 @@ const TYPES = {
   mov: ['video/quicktime', 'video'],
   zip: ['application/zip', 'file'],
   pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'file'],
+  // A self-contained HTML deck (see scripts/bundle-deck.mjs). Served with its own CSP.
+  html: ['text/html; charset=utf-8', 'deck'], htm: ['text/html; charset=utf-8', 'deck'],
 };
+const COVER_EXT = ['png', 'jpg', 'jpeg', 'webp'];
 
 export function fileType(name) {
   const ext = path.extname(name).slice(1).toLowerCase();
@@ -54,7 +57,10 @@ export class Store {
 
   // Regular files in files/ only (no dotfiles, no symlinks), in the client's
   // own order first, then alphabetical.
-  async listFiles(client) {
+  // `<deck name>.cover.png|jpg|webp` next to `<deck name>.html` is the deck's cover:
+  // it is attached to the deck as `cover` and left out of the list (unless includeCovers).
+  // Likewise `<deck name>.pdf` becomes the deck's `pdf` (its Download).
+  async listFiles(client, { includeCovers = false } = {}) {
     const dir = path.join(this.clientDir(client.slug), 'files');
     let names;
     try { names = await readdir(dir); } catch { return []; }
@@ -65,6 +71,18 @@ export class Store {
       if (!st || !st.isFile()) continue;
       out.push({ name, size: st.size, ...fileType(name) });
     }
+    if (!includeCovers) {
+      const names = new Set(out.map((f) => f.name));
+      const hidden = new Set();
+      for (const deck of out.filter((f) => f.kind === 'deck')) {
+        const base = deck.name.slice(0, deck.name.length - deck.ext.length - 1);
+        const cover = COVER_EXT.map((e) => `${base}.cover.${e}`).find((n) => names.has(n));
+        if (cover) { deck.cover = cover; hidden.add(cover); }
+        const pdf = `${base}.pdf`; // the deck's PDF version: what its Download button gives
+        if (names.has(pdf)) { deck.pdf = pdf; hidden.add(pdf); }
+      }
+      for (let i = out.length - 1; i >= 0; i--) if (hidden.has(out[i].name)) out.splice(i, 1);
+    }
     const order = Array.isArray(client.files) ? client.files : [];
     const rank = (n) => { const i = order.indexOf(n); return i < 0 ? order.length : i; };
     return out.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
@@ -73,7 +91,7 @@ export class Store {
   // The file's path and type, only if the name is really listed in files/.
   async resolveFile(client, name) {
     if (!FILE_RE.test(name)) return null;
-    const file = (await this.listFiles(client)).find((f) => f.name === name);
+    const file = (await this.listFiles(client, { includeCovers: true })).find((f) => f.name === name);
     if (!file) return null;
     return { ...file, path: path.join(this.clientDir(client.slug), 'files', name) };
   }

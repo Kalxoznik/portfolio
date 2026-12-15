@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyPassword, fakeVerify, passwordTag, signSession, verifySession, SESSION_TTL_MS } from './auth.mjs';
 import { RateLimiter } from './rate-limit.mjs';
 import { Store, SLUG_RE } from './store.mjs';
-import { loginPage, clientPage, expiredPage, messagePage } from './pages.mjs';
+import { loginPage, clientPage, expiredPage, messagePage, greetingFrom } from './pages.mjs';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const STATIC = {
@@ -33,11 +33,27 @@ const PAGE_CSP = [
 // Chrome's PDF viewer does not run under a restrictive default-src.
 const FILE_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'";
 const PDF_CSP = "frame-ancestors 'self'";
+// A deck is one HTML file with its own inline script, style, fonts and images. It runs
+// in an opaque origin (CSP sandbox: no cookies, no storage, no access to the portal),
+// cannot reach the network or submit forms, and may only be framed by the portal.
+const DECK_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src data:",
+  "font-src data:",
+  "media-src data:",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  'sandbox allow-scripts',
+  "frame-ancestors 'self'",
+].join('; ');
 
 const BASE_HEADERS = {
   'X-Robots-Tag': 'noindex, nofollow',
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'same-origin',
 };
 
 const isLocalHost = (host = '') => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
@@ -130,7 +146,7 @@ export function createPortal({
         return u.host === host || allowedOrigins.includes(u.origin);
       } catch { return false; }
     };
-    if (req.headers.origin) return matches(req.headers.origin);
+    if (req.headers.origin && req.headers.origin !== 'null') return matches(req.headers.origin);
     const site = req.headers['sec-fetch-site'];
     if (site) return site === 'same-origin';
     if (req.headers.referer) return matches(req.headers.referer);
@@ -155,12 +171,13 @@ export function createPortal({
     send(res, 200, body, { 'Content-Type': type, 'Cache-Control': 'public, max-age=300' });
   }
 
-  async function login(req, res, slug) {
+  async function login(req, res, slug, query) {
+    const greeting = greetingFrom(query);
     if (!sameOrigin(req)) return send(res, 403, 'Forbidden', { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     const ip = clientIp(req);
     const key = `${ip}|${slug}`;
     if (limiter.isBlocked(key, now())) {
-      return sendPage(res, 429, loginPage(slug, 'Too many attempts. Try again in a few minutes.'), { 'Retry-After': '900' });
+      return sendPage(res, 429, loginPage(slug, 'Too many attempts. Try again in a few minutes.', greeting), { 'Retry-After': '900' });
     }
     // Count the try now, before any await, so parallel tries cannot all pass
     // the check above. A correct password resets the counter below.
@@ -176,7 +193,7 @@ export function createPortal({
     if (!ok) {
       if (client) await store.log(slug, { event: 'login_failed', ip });
       // One message for "no such client" and "wrong password".
-      return sendPage(res, 401, loginPage(slug, "That password didn't work."));
+      return sendPage(res, 401, loginPage(slug, "That password didn't work.", greeting));
     }
     limiter.reset(key);
     await store.log(slug, { event: 'login_ok', ip });
@@ -193,12 +210,12 @@ export function createPortal({
     send(res, 303, '', { Location: `/c/${slug}`, 'Cache-Control': 'no-store', 'Set-Cookie': cookie(req, slug, '', 0) });
   }
 
-  async function clientHome(req, res, slug) {
+  async function clientHome(req, res, slug, query) {
     const client = await sessionClient(req, slug);
     if (!client) {
       const known = await store.getClient(slug);
       if (known && Store.isExpired(known, now())) return sendPage(res, 410, expiredPage());
-      return sendPage(res, 200, loginPage(slug));
+      return sendPage(res, 200, loginPage(slug, '', greetingFrom(query)));
     }
     if (Store.isExpired(client, now())) return sendPage(res, 410, expiredPage());
     sendPage(res, 200, clientPage(client, await store.listFiles(client)));
@@ -218,7 +235,7 @@ export function createPortal({
       'Content-Type': file.mime,
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': file.kind === 'pdf' ? PDF_CSP : FILE_CSP,
+      'Content-Security-Policy': file.kind === 'pdf' ? PDF_CSP : file.kind === 'deck' ? DECK_CSP : FILE_CSP,
     };
     const download = query.get('download') === '1' || !file.inline;
     headers['Content-Disposition'] = `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`;
@@ -251,10 +268,10 @@ export function createPortal({
     const rest = segs.slice(2);
 
     if (rest.length === 0) {
-      if (req.method === 'GET') return clientHome(req, res, slug);
+      if (req.method === 'GET') return clientHome(req, res, slug, url.searchParams);
       return send(res, 405, 'Method not allowed', { Allow: 'GET', 'Content-Type': 'text/plain' });
     }
-    if (rest.length === 1 && rest[0] === 'login' && req.method === 'POST') return login(req, res, slug);
+    if (rest.length === 1 && rest[0] === 'login' && req.method === 'POST') return login(req, res, slug, url.searchParams);
     if (rest.length === 1 && rest[0] === 'logout' && req.method === 'POST') return logout(req, res, slug);
     if (rest.length === 2 && rest[0] === 'f' && req.method === 'GET') return serveFile(req, res, slug, rest[1], url.searchParams);
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
