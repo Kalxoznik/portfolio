@@ -31,7 +31,6 @@
 
   function close() {
     viewer.hidden = true;
-    viewer.classList.remove("is-deck");
     stage.textContent = "";
     document.body.classList.remove("viewing");
     if (opener) opener.focus();
@@ -43,11 +42,7 @@
     var el;
     if (kind === "image") { el = document.createElement("img"); el.alt = link.dataset.name; }
     else if (kind === "video") { el = document.createElement("video"); el.controls = true; el.autoplay = true; el.playsInline = true; }
-    else {
-      el = document.createElement("iframe"); el.title = link.dataset.name;
-      if (kind === "deck") { el.setAttribute("allow", "fullscreen"); el.addEventListener("load", function () { try { el.focus(); } catch (e) {} }); }
-    }
-    viewer.classList.toggle("is-deck", kind === "deck");
+    else { el = document.createElement("iframe"); el.title = link.dataset.name; }
     el.src = href;
     stage.textContent = "";
     stage.appendChild(el);
@@ -61,7 +56,8 @@
 
   document.addEventListener("click", function (e) {
     var link = e.target.closest && e.target.closest("a.open");
-    if (link && link.dataset.inline === "1") { e.preventDefault(); open(link); }
+    // A deck is not shown in the viewer: it opens as its own full page in a new tab (the person closes the tab).
+    if (link && link.dataset.inline === "1" && link.dataset.kind !== "deck") { e.preventDefault(); open(link); }
   });
   viewer.querySelector(".viewer-close").addEventListener("click", close);
   viewer.addEventListener("click", function (e) { if (e.target === viewer || e.target === stage) close(); });

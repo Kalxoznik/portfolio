@@ -124,13 +124,13 @@ function deckCard(slug, f) {
     ? `<img src="${fileHref(slug, f.cover)}" alt="" decoding="async">`
     : `<span class="cover-title">${esc(titleOf(f))}</span>`;
   return `<li class="deck">
-  <a class="deck-cover open" href="${href}" data-kind="deck" data-name="${esc(f.name)}" data-inline="1" tabindex="-1" aria-hidden="true">${cover}</a>
+  <a class="deck-cover open" href="${href}" data-kind="deck" data-name="${esc(f.name)}" data-inline="1" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${cover}</a>
   <div class="deck-info">
     <span class="badge">Presentation</span>
     <h2>${esc(titleOf(f))}</h2>
     <p class="hint">Opens full screen. Use the arrow keys or swipe to move between slides, F for full screen.</p>
     <div class="actions">
-      <a class="btn primary open" href="${href}" data-kind="deck" data-name="${esc(f.name)}" data-inline="1">Open presentation ${ICON.arrow()}</a>
+      <a class="btn primary open" href="${href}" data-kind="deck" data-name="${esc(f.name)}" data-inline="1" target="_blank" rel="noopener">Open presentation ${ICON.arrow()}</a>
       ${f.pdf ? `<a class="btn ghost" href="${fileHref(slug, f.pdf)}?download=1" download>Download PDF ${ICON.down(20)}</a>` : ''}
     </div>
   </div>
