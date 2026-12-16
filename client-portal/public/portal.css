@@ -397,7 +397,7 @@ body.deck-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden;
 .db-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .db-btn:disabled { opacity: 0.4; cursor: default; }
 .db-btn[hidden] { display: none; }
-.db-progress { position: absolute; right: 0; bottom: -1px; height: 2px; width: 0; background: var(--accent); transition: width 0.3s ease; }
+.db-progress { position: absolute; right: 0; bottom: -1px; height: 4px; width: 0; background: var(--accent); transition: width 0.3s ease; }
 .deck-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); display: block; }
 .db-bottom { display: none; }
 @media (max-width: 800px) {
