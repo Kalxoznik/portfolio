@@ -153,7 +153,6 @@ export function clientPage(client, files) {
   </section>`);
   }
   if (!files.length) parts.push('<p class="empty">No files here yet.</p>');
-  const expiry = client.expiresAt && !Number.isNaN(Date.parse(client.expiresAt)) ? `<span>Link expires ${formatDate(client.expiresAt)}</span>` : '';
   const logout = `<form method="post" action="/c/${esc(client.slug)}/logout" class="logout"><button type="submit" class="link">Log out</button></form>`;
   return layout({
     title: `${client.title || 'Files'} — Max Shakurov`,
@@ -166,7 +165,6 @@ export function clientPage(client, files) {
   </div>
   ${parts.join('\n  ')}
 </main>
-<footer class="foot"><span class="shared">${ICON.lock(16)}<span>Shared by Max Shakurov</span></span>${expiry}</footer>
 <div class="viewer" hidden role="dialog" aria-modal="true" aria-label="File viewer">
   <div class="viewer-bar">
     <span class="viewer-name"></span>
