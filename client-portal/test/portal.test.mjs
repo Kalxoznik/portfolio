@@ -374,6 +374,18 @@ test('static assets are served; unknown paths 404; other methods refused', async
   assert.equal((await fetch(`${base}/c/acme`, { method: 'DELETE' })).status, 405);
 });
 
+test('login page: saved greeting for the client, the link name wins, other clients stay on Welcome', async () => {
+  const cj = path.join(dir, 'clients', 'acme', 'client.json');
+  const data = JSON.parse(await readFile(cj, 'utf8'));
+  await writeFile(cj, JSON.stringify({ ...data, greeting: 'Morya' }));
+  assert.match(await (await fetch(`${base}/c/acme`)).text(), /<h1>Hi, Morya\.<\/h1>/);
+  assert.match(await (await fetch(`${base}/c/acme?hi=Dana`)).text(), /<h1>Hi, Dana\.<\/h1>/);
+  assert.match(await (await fetch(`${base}/c/nosuchclient`)).text(), /<h1>Welcome\.<\/h1>/);
+  await writeFile(cj, JSON.stringify({ ...data, greeting: '<b>x</b>' })); // not a name: ignored
+  assert.match(await (await fetch(`${base}/c/acme`)).text(), /<h1>Welcome\.<\/h1>/);
+  await writeFile(cj, JSON.stringify(data));
+});
+
 test('presentation page: bar + framed deck, bridge only in the inline copy, session required', async () => {
   const c = path.join(dir, 'clients', 'acme', 'files');
   await writeFile(path.join(c, 'Bridge deck.html'), '<!DOCTYPE html><html><body><p>x</p><script>1</script></body></html>');

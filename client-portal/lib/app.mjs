@@ -182,8 +182,11 @@ export function createPortal({
     send(res, 200, body, { 'Content-Type': type, 'Cache-Control': 'public, max-age=300' });
   }
 
+  // The name on the login page: from the link (?hi=Name), else the one saved for this client (client:set --greeting).
+  const storedGreeting = (c) => (c && c.greeting ? greetingFrom(new URLSearchParams({ hi: c.greeting })) : '');
+
   async function login(req, res, slug, query) {
-    const greeting = greetingFrom(query);
+    const greeting = greetingFrom(query) || storedGreeting(await store.getClient(slug));
     if (!sameOrigin(req)) return send(res, 403, 'Forbidden', { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     const ip = clientIp(req);
     const key = `${ip}|${slug}`;
@@ -226,7 +229,7 @@ export function createPortal({
     if (!client) {
       const known = await store.getClient(slug);
       if (known && Store.isExpired(known, now())) return sendPage(res, 410, expiredPage());
-      return sendPage(res, 200, loginPage(slug, '', greetingFrom(query)));
+      return sendPage(res, 200, loginPage(slug, '', greetingFrom(query) || storedGreeting(known)));
     }
     if (Store.isExpired(client, now())) return sendPage(res, 410, expiredPage());
     sendPage(res, 200, clientPage(client, await store.listFiles(client)));

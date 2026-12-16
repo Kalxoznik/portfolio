@@ -13,7 +13,7 @@ const baseUrl = (process.env.PORTAL_BASE_URL || 'https://maxshakurov.com').repla
 
 const USAGE = `Usage (from client-portal/, add "--" before options when using npm):
   npm run client:add -- <slug> "<title>" <folder> [--note "..."] [--days N]
-  npm run client:set -- <slug> [--title "..."] [--note "..."] [--deck-title "..."]
+  npm run client:set -- <slug> [--title "..."] [--note "..."] [--deck-title "..."] [--greeting "Morya"]
   npm run client:list
   npm run client:password -- <slug>
   npm run client:revoke -- <slug>
@@ -25,7 +25,7 @@ PORTAL_SSH_HOST and PORTAL_REMOTE_DATA).`;
 const { values: opt, positionals: pos } = parseArgs({
   allowPositionals: true,
   options: {
-    note: { type: 'string' }, title: { type: 'string' }, 'deck-title': { type: 'string' }, days: { type: 'string' }, yes: { type: 'boolean' },
+    note: { type: 'string' }, title: { type: 'string' }, 'deck-title': { type: 'string' }, greeting: { type: 'string' }, days: { type: 'string' }, yes: { type: 'boolean' },
     local: { type: 'boolean' }, server: { type: 'boolean' },
   },
 });
@@ -72,10 +72,10 @@ async function main() {
     }
     case 'set': {
       if (!slug) fail(USAGE);
-      const fields = { title: opt.title, note: opt.note, deckTitle: opt['deck-title'] };
-      if (Object.values(fields).every((v) => v === undefined)) fail('Nothing to change: pass --title, --note or --deck-title.');
+      const fields = { title: opt.title, note: opt.note, deckTitle: opt['deck-title'], greeting: opt.greeting };
+      if (Object.values(fields).every((v) => v === undefined)) fail('Nothing to change: pass --title, --note, --deck-title or --greeting.');
       const res = await on((store) => admin.updateClient(store, slug, fields), { slug, push: true });
-      console.log(`Updated "${slug}": title "${res.title}", deck title "${res.deckTitle}", details "${res.note}"`);
+      console.log(`Updated "${slug}": title "${res.title}", deck title "${res.deckTitle}", details "${res.note}", greeting "${res.greeting}"`);
       break;
     }
     case 'list': {
