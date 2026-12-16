@@ -6,6 +6,7 @@ import path from 'node:path';
 import { hashPassword, verifyPassword, signSession, verifySession, passwordTag } from '../lib/auth.mjs';
 import { RateLimiter } from '../lib/rate-limit.mjs';
 import { createPortal, parseRange } from '../lib/app.mjs';
+import { clientPage } from '../lib/pages.mjs';
 
 const SECRET = 'test-secret-test-secret-test-secret';
 let dir, portal, base, host;
@@ -396,29 +397,51 @@ test('HTML deck: own sandboxed CSP, needs a session, cover is hidden from the li
   const cover = await fetch(`${base}/c/acme/f/${encodeURIComponent('My deck.cover.png')}`, { headers: { cookie } });
   assert.equal(cover.status, 200);
   const page = await (await fetch(`${base}/c/acme`, { headers: { cookie } })).text();
-  assert.match(page, /data-kind="deck"/);
+  assert.match(page, /class="presentation"/);
   assert.match(page, /My%20deck\.cover\.png/); // used as the cover image
   assert.doesNotMatch(page, /data-name="My deck\.cover\.png"/); // but not listed as a file
-  assert.doesNotMatch(page, /Download PDF/); // no PDF yet: no download button for the deck
+  assert.match(page, /target="_blank"[^>]*>Open presentation/); // a deck opens in its own tab
 
   await writeFile(path.join(c, 'My deck.pdf'), '%PDF deck');
   const withPdf = await (await fetch(`${base}/c/acme`, { headers: { cookie } })).text();
-  assert.match(withPdf, /href="\/c\/acme\/f\/My%20deck\.pdf\?download=1"[^>]*>Download PDF/);
-  assert.doesNotMatch(withPdf, /data-name="My deck\.pdf"/); // the deck's PDF is not listed twice
+  assert.match(withPdf, /Files \(\d+\)/); // the PDF is an ordinary file in the list
+  assert.match(withPdf, /data-name="My deck\.pdf"/);
+  assert.match(withPdf, /href="\/c\/acme\/f\/My%20deck\.pdf\?download=1"[^>]*>Download/);
   const pdf = await fetch(`${base}/c/acme/f/${encodeURIComponent('My deck.pdf')}?download=1`, { headers: { cookie } });
   assert.equal(pdf.status, 200);
   assert.match(pdf.headers.get('content-disposition'), /^attachment/);
+
+  // deckTitle and note of client.json give the title and the details line of the deck
+  const cj = path.join(dir, 'clients', 'acme', 'client.json');
+  const data = JSON.parse(await readFile(cj, 'utf8'));
+  await writeFile(cj, JSON.stringify({ ...data, deckTitle: 'Pitch deck', note: 'v1.0 · 12 slides' }));
+  const titled = await (await fetch(`${base}/c/acme`, { headers: { cookie } })).text();
+  assert.match(titled, /<h2>Pitch deck<\/h2>/);
+  assert.match(titled, /<p class="meta">v1\.0 · 12 slides<\/p>/);
+  await writeFile(cj, JSON.stringify(data));
 });
 
 test('login greeting: ?hi=Name is shown, escaped, kept through a failed try, same for unknown slugs', async () => {
   const known = await (await fetch(`${base}/c/acme?hi=Morya`)).text();
   const unknown = await (await fetch(`${base}/c/nobody-here?hi=Morya`)).text();
-  assert.match(known, /Hi Morya, enter your password/);
+  assert.match(known, /<h1>Hi, Morya\.<\/h1>/);
   assert.equal(known.replace(/acme/g, 'x'), unknown.replace(/nobody-here/g, 'x')); // nothing reveals the client
   assert.match(known, /action="\/c\/acme\/login\?hi=Morya"/);
   const evil = await (await fetch(`${base}/c/acme?hi=${encodeURIComponent('<script>alert(1)</script>')}`)).text();
   assert.doesNotMatch(evil, /<script>alert/);
-  assert.match(evil, /<h1>Enter your password<\/h1>/);
+  assert.match(evil, /<h1>Welcome\.<\/h1>/);
   const bad = await post('/c/acme/login?hi=Morya', { password: 'nope' });
-  assert.match(await bad.text(), /Hi Morya, enter your password/);
+  assert.match(await bad.text(), /<h1>Hi, Morya\.<\/h1>/);
+});
+
+test('client page: no Files block when the presentation is the only file', () => {
+  const client = { slug: 'solo', title: 'Solo', passwordHash: 'x' };
+  const deck = { name: 'Deck.html', size: 10, kind: 'deck', ext: 'html', mime: 'text/html', inline: true };
+  const only = clientPage(client, [deck]);
+  assert.match(only, /class="presentation"/);
+  assert.doesNotMatch(only, /class="files"/);
+  const pdf = { name: 'Deck.pdf', size: 8_500_000, kind: 'pdf', ext: 'pdf', mime: 'application/pdf', inline: true };
+  const both = clientPage(client, [deck, pdf]);
+  assert.match(both, /Files \(1\)/);
+  assert.match(both, /8\.1 MB/);
 });

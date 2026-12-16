@@ -59,7 +59,6 @@ export class Store {
   // own order first, then alphabetical.
   // `<deck name>.cover.png|jpg|webp` next to `<deck name>.html` is the deck's cover:
   // it is attached to the deck as `cover` and left out of the list (unless includeCovers).
-  // Likewise `<deck name>.pdf` becomes the deck's `pdf` (its Download).
   async listFiles(client, { includeCovers = false } = {}) {
     const dir = path.join(this.clientDir(client.slug), 'files');
     let names;
@@ -78,8 +77,6 @@ export class Store {
         const base = deck.name.slice(0, deck.name.length - deck.ext.length - 1);
         const cover = COVER_EXT.map((e) => `${base}.cover.${e}`).find((n) => names.has(n));
         if (cover) { deck.cover = cover; hidden.add(cover); }
-        const pdf = `${base}.pdf`; // the deck's PDF version: what its Download button gives
-        if (names.has(pdf)) { deck.pdf = pdf; hidden.add(pdf); }
       }
       for (let i = out.length - 1; i >= 0; i--) if (hidden.has(out[i].name)) out.splice(i, 1);
     }

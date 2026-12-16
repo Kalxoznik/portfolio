@@ -146,6 +146,20 @@ export async function changePassword(store, slug, password = generatePassword())
   return { slug, password };
 }
 
+// Changes what the client page shows: the page title, the details line under the presentation
+// (note) and the presentation's title (deckTitle). An empty string clears a field.
+export async function updateClient(store, slug, fields) {
+  const client = await mustGet(store, slug);
+  for (const key of ['title', 'note', 'deckTitle']) {
+    if (fields[key] === undefined) continue;
+    const v = String(fields[key]).trim();
+    if (key === 'title' && !v) throw new Error('The title cannot be empty.');
+    if (v) client[key] = v; else delete client[key];
+  }
+  await save(store, client);
+  return { slug, title: client.title, note: client.note || '', deckTitle: client.deckTitle || '' };
+}
+
 // Blocks the page, login and files (the service treats it like an expired
 // link) and keeps the files. Sessions die with it.
 export async function revokeClient(store, slug, now = Date.now()) {

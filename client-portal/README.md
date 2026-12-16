@@ -68,7 +68,7 @@ A range request for a video seek is not logged again.
 | | |
 |---|---|
 | `GET /c/<slug>` | Login page without a valid session, client page with one. |
-| `GET /c/<slug>?hi=Morya` | Same, and the login page greets "Hi Morya, enter your password". The name comes from the link (letters, spaces, `'`, `-`, up to 30), so it is the same for every slug and does not reveal whether a client exists. |
+| `GET /c/<slug>?hi=Morya` | Same, and the login page greets "Hi, Morya.". The name comes from the link (letters, spaces, `'`, `-`, up to 30), so it is the same for every slug and does not reveal whether a client exists. |
 | `POST /c/<slug>/login` | Checks the password, sets the cookie, redirects (303) to `/c/<slug>`. |
 | `POST /c/<slug>/logout` | Clears the cookie. |
 | `GET /c/<slug>/f/<file>` | The file, only with a session for that slug. Inline for PDF, images, video; `?download=1` for attachment. HTTP Range supported. |
@@ -137,20 +137,25 @@ npm run deck:bundle -- "<deck folder>" "<folder for the client>/My deck.html"
 
 The bundler inlines CSS, scripts (moved to the end of `<body>`), fonts and images, and refuses
 anything that points to the network or outside the folder. Put the result into the client's
-folder (`client:add`) and it shows up as a **Presentation** card with an "Open presentation"
-button (full screen in the portal's viewer) and a download link.
+folder (`client:add`) and it shows up as the presentation row at the top of the client page: a
+thumbnail, the title, a details line and an "Open presentation" button. The deck opens in its own
+browser tab (no viewer bar; the client closes the tab). The other files of the client are listed
+below it in a table (type, size, Download); the table is not shown when the deck is the only file.
 
 Cover: a file named `<deck name>.cover.png` (or `.jpg`, `.jpeg`, `.webp`) next to the deck is its
-cover image. It is used on the card and left out of the file list. Without one the card shows a
-gradient with the deck's name.
+cover image. It is used as the thumbnail and left out of the file list. Without one the thumbnail
+is a gradient with the deck's name.
 
-Download: a file named `<deck name>.pdf` next to the deck is the deck's PDF. It gives the card a
-"Download PDF" button and is left out of the file list. Without one the card has no Download
-button (an HTML file is no use to a client). Made with `scripts/make-deck-pdf.py` (Python + Playwright): one page per slide,
-1920x1080, text stays text.
+PDF: a PDF of the deck is an ordinary file in the table, with its Download link. Make it with
+`scripts/make-deck-pdf.py` (Python + Playwright): one page per slide, 1920x1080, text stays text.
 
-Design: the login, file and error states are in the portfolio Figma file, section "Client portal"
-(frames "Portal / Login …" and "Portal / Files …").
+Titles: the row shows the file name as the title. `client:set` changes what the page says:
+`npm run client:set -- <slug> --deck-title "Pitch deck" --note "v1.0 · 12 slides · Hebrew (RTL) · Dec 15, 2026"`
+(`--title` is the page title; an empty value clears a field).
+
+Design: the pages follow direction C ("Files") of section "Client portal / 01" in the portfolio
+Figma file: a login page with file cards (`C / Files — Login`) and the client page
+(`C / Files — Portal`).
 
 ## Not here yet
 

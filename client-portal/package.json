@@ -11,6 +11,7 @@
     "demo": "node scripts/make-demo.mjs",
     "client:add": "node scripts/client.mjs add",
     "client:list": "node scripts/client.mjs list",
+    "client:set": "node scripts/client.mjs set",
     "client:password": "node scripts/client.mjs password",
     "client:revoke": "node scripts/client.mjs revoke",
     "client:remove": "node scripts/client.mjs remove",
