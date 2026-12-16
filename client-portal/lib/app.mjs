@@ -7,14 +7,24 @@ import { fileURLToPath } from 'node:url';
 import { verifyPassword, fakeVerify, passwordTag, signSession, verifySession, SESSION_TTL_MS } from './auth.mjs';
 import { RateLimiter } from './rate-limit.mjs';
 import { Store, SLUG_RE } from './store.mjs';
-import { loginPage, clientPage, expiredPage, messagePage, greetingFrom } from './pages.mjs';
+import { loginPage, clientPage, deckPage, expiredPage, messagePage, greetingFrom } from './pages.mjs';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const STATIC = {
   'portal.css': 'text/css; charset=utf-8',
   'portal.js': 'text/javascript; charset=utf-8',
   'theme.js': 'text/javascript; charset=utf-8',
+  'deck.js': 'text/javascript; charset=utf-8',
 };
+
+// Added to a deck when it is shown in the portal's frame. It reports the slide number to the page
+// around it and takes next/previous from it; the deck itself stays sandboxed and unchanged on disk.
+const DECK_BRIDGE = `<script>(function(){var P=window.parent;if(!P||P===window||!window.deck)return;
+function post(){try{P.postMessage({portalDeck:true,slide:window.deck.current(),total:document.querySelectorAll('.slide').length},'*');}catch(e){}}
+document.addEventListener('deck:slide',post);post();
+window.addEventListener('message',function(e){if(e.source!==P||!e.data)return;var g=e.data.portalDeckGo;
+if(g==='next')window.deck.next();else if(g==='prev')window.deck.prev();else if(typeof g==='number')window.deck.show(g);});
+})();</script>`;
 
 const PAGE_CSP = [
   "default-src 'none'",
@@ -221,6 +231,15 @@ export function createPortal({
     sendPage(res, 200, clientPage(client, await store.listFiles(client)));
   }
 
+  async function deckView(req, res, slug, name) {
+    const client = await sessionClient(req, slug);
+    if (!client) return send(res, 401, 'Not allowed', { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    if (Store.isExpired(client, now())) return sendPage(res, 410, expiredPage());
+    const file = await store.resolveFile(client, name);
+    if (!file || file.kind !== 'deck') return send(res, 404, 'Not found', { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    sendPage(res, 200, deckPage(client, file));
+  }
+
   async function serveFile(req, res, slug, name, query) {
     const deny = () => send(res, 401, 'Not allowed', { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     const client = await sessionClient(req, slug);
@@ -229,6 +248,18 @@ export function createPortal({
     const file = await store.resolveFile(client, name);
     if (!file) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
 
+    if (file.kind === 'deck' && query.get('download') !== '1' && file.inline) {
+      let html = await readFile(file.path, 'utf8');
+      const at = html.toLowerCase().lastIndexOf('</body>');
+      if (at !== -1) html = html.slice(0, at) + DECK_BRIDGE + html.slice(at);
+      const body = Buffer.from(html);
+      store.log(slug, { event: 'file_view', ip: clientIp(req), file: name });
+      return send(res, 200, body, {
+        'Content-Type': file.mime, 'Cache-Control': 'no-store', 'Content-Security-Policy': DECK_CSP,
+        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`,
+        'Content-Length': body.length,
+      });
+    }
     const size = (await stat(file.path)).size;
     const range = parseRange(req.headers.range, size);
     const headers = {
@@ -274,6 +305,7 @@ export function createPortal({
     if (rest.length === 1 && rest[0] === 'login' && req.method === 'POST') return login(req, res, slug, url.searchParams);
     if (rest.length === 1 && rest[0] === 'logout' && req.method === 'POST') return logout(req, res, slug);
     if (rest.length === 2 && rest[0] === 'f' && req.method === 'GET') return serveFile(req, res, slug, rest[1], url.searchParams);
+    if (rest.length === 2 && rest[0] === 'deck' && req.method === 'GET') return deckView(req, res, slug, rest[1]);
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
   }
 

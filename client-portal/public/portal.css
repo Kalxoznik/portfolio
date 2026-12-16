@@ -332,3 +332,55 @@ h1, h2 { margin: 0; font-family: var(--font-display); line-height: 1.15; }
   .viewer-bar { flex-wrap: wrap; padding: 10px 12px; }
   .viewer-stage { padding: 0 8px 8px; }
 }
+
+/* Presentation page: slim bar (52px) above the deck. Layout from "02 • Deck bar" in Figma. */
+body.deck-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; background-image: none; }
+.deckbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0 32px;
+  background: color-mix(in srgb, var(--bg) 82%, var(--text-primary) 5%);
+  border-bottom: 1px solid var(--line);
+}
+.db-left, .db-right { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.db-back {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px 0 12px;
+  border-radius: 999px; background: var(--icon-hover); color: var(--text-primary);
+  font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: color 0.2s ease;
+}
+.db-back:hover, .db-back:focus-visible { color: var(--accent-text); }
+.db-back-short { display: none; }
+.db-div { width: 1px; height: 24px; background: var(--line); }
+.db-title { display: flex; align-items: baseline; gap: 8px; font-size: 15px; min-width: 0; white-space: nowrap; }
+.db-title b { font-weight: 600; }
+.db-title span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+.deckbar .wordmark { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: 18px; }
+.db-count { display: inline-flex; gap: 6px; font-size: 15px; white-space: nowrap; }
+.db-count b { font-weight: 600; }
+.db-count > span { color: var(--text-muted); }
+.db-nav { display: inline-flex; gap: 8px; }
+.db-btn {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--icon-hover); color: var(--text-primary); cursor: pointer; transition: background 0.2s ease, opacity 0.2s ease;
+}
+.db-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.db-btn:disabled { opacity: 0.4; cursor: default; }
+.db-btn[hidden] { display: none; }
+.db-progress { position: absolute; right: 0; bottom: -1px; height: 2px; width: 0; background: var(--accent); transition: width 0.3s ease; }
+.deck-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); display: block; }
+.db-bottom { display: none; }
+@media (max-width: 800px) {
+  .db-title, .db-div, .deckbar .wordmark { display: none; }
+}
+@media (max-width: 600px) {
+  .deckbar { height: 48px; padding: 0 16px; }
+  .db-back-long { display: none; }
+  .db-back-short { display: inline; }
+  .db-right .db-nav, .db-right .db-btn { display: none; }
+  .db-bottom { display: flex; flex: none; justify-content: center; gap: 16px; padding: 12px 0 16px; background: var(--bg); }
+  .db-bottom .db-btn { width: 56px; height: 56px; }
+}

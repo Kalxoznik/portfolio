@@ -18,6 +18,9 @@ const ICON = {
   arrow: (s = 20) => svg(s, '<path d="M5 12h14M13 6l6 6-6 6"/>'),
   back: (s = 20) => svg(s, '<path d="M19 12H5M11 6l-6 6 6 6"/>'),
   external: (s = 22) => svg(s, '<path d="M7 17L17 7M9 7h8v8"/>'),
+  prev: (s = 20) => svg(s, '<path d="M5 12h14M12 5l7 7-7 7"/>'),
+  next: (s = 20) => svg(s, '<path d="M19 12H5M12 19l-7-7 7-7"/>'),
+  full: (s = 20) => svg(s, '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>'),
   down: (s = 20) => svg(s, '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
   file: (s = 44) => svg(s, '<path d="M6 2.75h8.5L19.25 7.5v13.75H6z"/><path d="M14.5 2.75V7.5h4.75"/>'),
   image: (s = 44) => svg(s, '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3L15 13l5 4.5"/>'),
@@ -25,7 +28,7 @@ const ICON = {
 };
 const iconFor = (f) => (f.kind === 'image' ? ICON.image : f.kind === 'video' ? ICON.play : ICON.file);
 
-function layout({ title, body, headerRight = '' }) {
+function layout({ title, body, headerRight = '', bare = false, script = 'portal.js' }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -39,14 +42,14 @@ function layout({ title, body, headerRight = '' }) {
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/c/_static/portal.css">
 </head>
-<body>
-<header class="top">
+<body${bare ? ' class="deck-page"' : ''}>
+${bare ? '' : `<header class="top">
   <a class="back" href="https://maxshakurov.com/">${ICON.back(20)}<span>Portfolio</span></a>
   <a class="wordmark" href="https://maxshakurov.com/">MAXSHAKUROV</a>
   <div class="top-right">${headerRight}<button class="theme-toggle" type="button" aria-label="Switch theme">${ICON.sun()}</button></div>
-</header>
+</header>`}
 ${body}
-<script src="/c/_static/portal.js" defer></script>
+<script src="/c/_static/${script}" defer></script>
 </body>
 </html>
 `;
@@ -102,6 +105,7 @@ export function messagePage(heading, text) {
 export const expiredPage = () => messagePage('This link has expired', 'This link has expired — contact Max.');
 
 const fileHref = (slug, name) => `/c/${esc(slug)}/f/${encodeURIComponent(name)}`;
+const deckHref = (slug, name) => `/c/${esc(slug)}/deck/${encodeURIComponent(name)}`;
 const kindLabel = (f) => (f.kind === 'pdf' ? 'PDF' : f.kind === 'image' ? 'Image' : f.kind === 'video' ? 'Video' : (f.ext || 'File').toUpperCase());
 const titleOf = (f) => f.name.slice(0, f.name.length - (f.ext ? f.ext.length + 1 : 0));
 
@@ -122,19 +126,19 @@ function row(slug, f) {
 // One presentation: thumbnail, title and details, and the button that opens it in its own tab.
 // `deckTitle` and `note` of client.json give the title and the details line (name of the file otherwise).
 function deckRow(client, f, first) {
-  const href = fileHref(client.slug, f.name);
+  const href = deckHref(client.slug, f.name);
   const title = (first && client.deckTitle) || titleOf(f);
   const meta = first ? client.note : '';
   const cover = f.cover
     ? `<img src="${fileHref(client.slug, f.cover)}" alt="" decoding="async">`
     : `<span class="cover-title">${esc(titleOf(f))}</span>`;
   return `<section class="presentation">
-  <a class="deck-thumb" href="${href}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${cover}</a>
+  <a class="deck-thumb" href="${href}" tabindex="-1" aria-hidden="true">${cover}</a>
   <div class="deck-text">
     <h2>${esc(title)}</h2>
     ${meta ? `<p class="meta">${esc(meta)}</p>` : ''}
   </div>
-  <a class="btn primary open-deck" href="${href}" target="_blank" rel="noopener">Open presentation ${ICON.external(22)}</a>
+  <a class="btn primary open-deck" href="${href}">Open presentation ${ICON.external(22)}</a>
 </section>`;
 }
 
@@ -173,5 +177,34 @@ export function clientPage(client, files) {
   </div>
   <div class="viewer-stage"></div>
 </div>`,
+  });
+}
+
+// The page that shows a presentation: a slim bar (back, title, logo, slide counter, arrows, full screen)
+// above the deck, which runs in a sandboxed frame. Layout follows "02 • Deck bar" in the Figma file.
+// Arrows are mirrored: the decks are right-to-left, so "next" points left.
+export function deckPage(client, file) {
+  const title = (client.deckTitle) || titleOf(file);
+  const act = (name, label, icon, extra = '') => `<button type="button" class="db-btn" data-act="${name}" aria-label="${label}"${extra}>${icon}</button>`;
+  return layout({
+    title: `${title} — ${client.title || 'Presentation'}`,
+    bare: true,
+    script: 'deck.js',
+    body: `<header class="deckbar">
+  <div class="db-left">
+    <a class="db-back" href="/c/${esc(client.slug)}">${ICON.back(18)}<span class="db-back-long">Back to files</span><span class="db-back-short">Files</span></a>
+    <span class="db-div" aria-hidden="true"></span>
+    <span class="db-title"><b>${esc(title)}</b><span>${esc(client.title || '')}</span></span>
+  </div>
+  <a class="wordmark" href="https://maxshakurov.com/">MAXSHAKUROV</a>
+  <div class="db-right">
+    <span class="db-count" aria-live="polite"><b id="db-cur">1</b><span>/ <span id="db-total">12</span></span></span>
+    <span class="db-nav">${act('next', 'Next slide', ICON.next(18))}${act('prev', 'Previous slide', ICON.prev(18), ' disabled')}</span>
+    ${act('full', 'Full screen', ICON.full(18), ' hidden')}
+  </div>
+  <span class="db-progress" id="db-progress" aria-hidden="true"></span>
+</header>
+<iframe id="deck" class="deck-frame" src="${fileHref(client.slug, file.name)}" title="${esc(title)}" allow="fullscreen" allowfullscreen></iframe>
+<div class="db-bottom">${act('next', 'Next slide', ICON.next(24))}${act('prev', 'Previous slide', ICON.prev(24), ' disabled')}</div>`,
   });
 }

@@ -139,7 +139,7 @@ The bundler inlines CSS, scripts (moved to the end of `<body>`), fonts and image
 anything that points to the network or outside the folder. Put the result into the client's
 folder (`client:add`) and it shows up as the presentation row at the top of the client page: a
 thumbnail, the title, a details line and an "Open presentation" button. The deck opens in its own
-browser tab (no viewer bar; the client closes the tab). The other files of the client are listed
+page `/c/<slug>/deck/<file>`: a slim bar (back to files, title, logo, slide counter, next/previous, full screen) above the deck, which runs in a sandboxed frame. The deck reports its slide number to the bar through `postMessage` (a small bridge script is added to the inline copy only; the file on disk and the download are untouched), and the link keeps the slide (`#5`). The other files of the client are listed
 below it in a table (type, size, Download); the table is not shown when the deck is the only file.
 
 Cover: a file named `<deck name>.cover.png` (or `.jpg`, `.jpeg`, `.webp`) next to the deck is its

@@ -374,6 +374,36 @@ test('static assets are served; unknown paths 404; other methods refused', async
   assert.equal((await fetch(`${base}/c/acme`, { method: 'DELETE' })).status, 405);
 });
 
+test('presentation page: bar + framed deck, bridge only in the inline copy, session required', async () => {
+  const c = path.join(dir, 'clients', 'acme', 'files');
+  await writeFile(path.join(c, 'Bridge deck.html'), '<!DOCTYPE html><html><body><p>x</p><script>1</script></body></html>');
+  const name = encodeURIComponent('Bridge deck.html');
+  const anon = await fetch(`${base}/c/acme/deck/${name}`);
+  assert.equal(anon.status, 401);
+  const { cookie } = await login('acme', 'acme-pass');
+  const res = await fetch(`${base}/c/acme/deck/${name}`, { headers: { cookie } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-security-policy'), /frame-src 'self'/);
+  assert.match(res.headers.get('content-security-policy'), /script-src 'self'/);
+  const html = await res.text();
+  assert.match(html, /class="deckbar"/);
+  assert.match(html, /Back to files/);
+  assert.match(html, /href="\/c\/acme"/); // back to the client page
+  assert.match(html, /<iframe id="deck"[^>]*src="\/c\/acme\/f\/Bridge%20deck\.html"/);
+  assert.match(html, /\/c\/_static\/deck\.js/);
+  // not a deck / no such file: not found
+  assert.equal((await fetch(`${base}/c/acme/deck/${encodeURIComponent('deck.pdf')}`, { headers: { cookie } })).status, 404);
+  assert.equal((await fetch(`${base}/c/acme/deck/nope.html`, { headers: { cookie } })).status, 404);
+  // the inline copy gets the small bridge, the download is the file as it is
+  const inline = await (await fetch(`${base}/c/acme/f/${name}`, { headers: { cookie } })).text();
+  assert.match(inline, /portalDeck:true/);
+  assert.ok(inline.indexOf('portalDeck') < inline.lastIndexOf('</body>'));
+  const dl = await (await fetch(`${base}/c/acme/f/${name}?download=1`, { headers: { cookie } })).text();
+  assert.doesNotMatch(dl, /portalDeck/);
+  const js = await fetch(`${base}/c/_static/deck.js`);
+  assert.equal(js.status, 200);
+});
+
 test('HTML deck: own sandboxed CSP, needs a session, cover is hidden from the list but served', async () => {
   const c = path.join(dir, 'clients', 'acme', 'files');
   await writeFile(path.join(c, 'My deck.html'), '<!DOCTYPE html><script>1</script>');
@@ -400,7 +430,7 @@ test('HTML deck: own sandboxed CSP, needs a session, cover is hidden from the li
   assert.match(page, /class="presentation"/);
   assert.match(page, /My%20deck\.cover\.png/); // used as the cover image
   assert.doesNotMatch(page, /data-name="My deck\.cover\.png"/); // but not listed as a file
-  assert.match(page, /target="_blank"[^>]*>Open presentation/); // a deck opens in its own tab
+  assert.match(page, /href="\/c\/acme\/deck\/My%20deck\.html"[^>]*>Open presentation/); // a deck opens on the presentation page
 
   await writeFile(path.join(c, 'My deck.pdf'), '%PDF deck');
   const withPdf = await (await fetch(`${base}/c/acme`, { headers: { cookie } })).text();
