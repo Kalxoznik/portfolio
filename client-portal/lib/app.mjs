@@ -15,6 +15,7 @@ const STATIC = {
   'portal.js': 'text/javascript; charset=utf-8',
   'theme.js': 'text/javascript; charset=utf-8',
   'deck.js': 'text/javascript; charset=utf-8',
+  'roll.js': 'text/javascript; charset=utf-8',
 };
 
 // Added to a deck when it is shown in the portal's frame. It reports the slide number to the page

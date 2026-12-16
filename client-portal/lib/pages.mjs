@@ -44,12 +44,13 @@ function layout({ title, body, headerRight = '', bare = false, script = 'portal.
 </head>
 <body${bare ? ' class="deck-page"' : ''}>
 ${bare ? '' : `<header class="top">
-  <a class="back" href="https://maxshakurov.com/">${ICON.back(20)}<span>Portfolio</span></a>
+  <a class="back" href="https://maxshakurov.com/">${ICON.back(16)}<span>Portfolio</span></a>
   <a class="wordmark" href="https://maxshakurov.com/">MAXSHAKUROV</a>
   <div class="top-right">${headerRight}<button class="theme-toggle" type="button" aria-label="Switch theme">${ICON.sun()}</button></div>
 </header>`}
 ${body}
 <script src="/c/_static/${script}" defer></script>
+<script src="/c/_static/roll.js" defer></script>
 </body>
 </html>
 `;

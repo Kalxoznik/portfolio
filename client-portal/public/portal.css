@@ -57,65 +57,92 @@ body.viewing { overflow: hidden; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 a { color: inherit; }
 
-/* Header: back link left, wordmark centre, log out and theme toggle right (as on the site). */
+/* Header as on the site: 118px row, 16px links, 26px logo, 24px theme icon, letters roll on hover.
+   (The site's row sits 20px below the top edge: --row-shift moves the centre of the row.) */
 .top {
+  --row-shift: 10px;
   position: relative;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 118px;
-  padding: 0 77px;
+  padding: 20px 73px 0 77px;
 }
 .back {
   position: absolute;
   left: 77px;
-  top: 50%;
+  top: calc(50% + var(--row-shift));
   translate: 0 -50%;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  font-size: 16px;
+  line-height: 20px;
   text-decoration: none;
   white-space: nowrap;
   transition: color 0.2s ease;
 }
+.back svg { width: 16px; height: 16px; }
 .back:hover, .back:focus-visible { color: var(--accent-text); }
 .wordmark {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + var(--row-shift));
+  translate: -50% -50%;
+  color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: 1px;
+  line-height: 30px;
   text-decoration: none;
-  background: linear-gradient(90deg, var(--accent), var(--accent-end));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  white-space: nowrap;
+  transition: color 0.2s ease;
 }
+.wordmark:hover, .wordmark:focus-visible { color: var(--accent-text); }
 .top-right {
   position: absolute;
-  right: 66px;
-  top: 50%;
+  right: 73px;
+  top: calc(50% + var(--row-shift));
   translate: 0 -50%;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 26px;
 }
 .logout { margin: 0; }
-.link { padding: 8px 4px; border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; transition: color 0.2s ease; }
+.link { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 16px; line-height: 20px; cursor: pointer; transition: color 0.2s ease; }
 .link:hover, .link:focus-visible { color: var(--accent-text); }
 .theme-toggle {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 0;
-  border-radius: 50%;
   background: none;
   color: var(--text-primary);
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: color 0.2s ease;
 }
-.theme-toggle:hover { background: var(--icon-hover); }
+.theme-toggle:hover { color: var(--accent-text); }
+
+/* Letters roll up and their copy rolls in from below, one after another (roll.js splits the text). */
+.roll-word { white-space: nowrap; }
+.roll-char { display: inline-block; clip-path: inset(0 -0.5em); }
+.roll-char > span {
+  display: inline-block;
+  text-shadow: 0 1lh currentColor;
+  transition: transform 0.45s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--i) * 18ms);
+}
+.back:hover .roll-char > span, .back:focus-visible .roll-char > span,
+.wordmark:hover .roll-char > span, .wordmark:focus-visible .roll-char > span,
+.link:hover .roll-char > span, .link:focus-visible .roll-char > span { transform: translateY(-1lh); }
+.back:hover .roll-char > span, .back:focus-visible .roll-char > span,
+.wordmark:hover .roll-char > span, .wordmark:focus-visible .roll-char > span,
+.link:hover .roll-char > span, .link:focus-visible .roll-char > span {
+  color: color-mix(in srgb, var(--accent-text), var(--accent-end) calc(var(--i) / max(1, var(--n) - 1) * 100%));
+}
 
 h1, h2 { margin: 0; font-family: var(--font-display); line-height: 1.15; }
 
@@ -304,9 +331,9 @@ h1, h2 { margin: 0; font-family: var(--font-display); line-height: 1.15; }
   .foot { padding: 0 24px 32px; }
 }
 @media (max-width: 800px) {
-  .top { padding: 0 16px; }
+  .top { --row-shift: 0px; padding: 0 20px; }
   .back { display: none; }
-  .top-right { right: 8px; }
+  .top-right { right: 20px; gap: 16px; }
 }
 @media (max-width: 700px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
@@ -322,7 +349,7 @@ h1, h2 { margin: 0; font-family: var(--font-display); line-height: 1.15; }
 @media (max-width: 600px) {
   body { font-size: 16px; }
   .top { height: 72px; justify-content: flex-start; }
-  .wordmark { font-size: 18px; }
+  .wordmark { font-size: 16px; }
   .stage { align-items: start; padding-top: 24px; padding-bottom: 40px; }
   .signin h1 { font-size: 38px; }
   .lead { font-size: 18px; }
@@ -358,7 +385,7 @@ body.deck-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden;
 .db-title { display: flex; align-items: baseline; gap: 8px; font-size: 15px; min-width: 0; white-space: nowrap; }
 .db-title b { font-weight: 600; }
 .db-title span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
-.deckbar .wordmark { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: 18px; }
+.deckbar .wordmark { top: 50%; font-size: 18px; }
 .db-count { display: inline-flex; gap: 6px; font-size: 15px; white-space: nowrap; }
 .db-count b { font-weight: 600; }
 .db-count > span { color: var(--text-muted); }
